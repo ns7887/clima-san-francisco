@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clima en San Francisco, Córdoba</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6feb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
     --fondo: #f3f6fa; --tarjeta: #ffffff; --texto: #1b2733; --suave: #5b6b7a;
@@ -54,6 +58,9 @@
   .fila.pasada { opacity: .45; }
   .fila.ahora { background: var(--ahora); font-weight: 600; }
   .fila.ahora .h::after { content: " · ahora"; font-size: .7rem; color: var(--acento); }
+  .instalar { width: 100%; margin: 0 0 14px; padding: 12px 14px; border: 0; border-radius: 12px;
+              background: #1f6feb; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .instalar[hidden] { display: none; }
   @media (max-width: 420px) {
     .fila { grid-template-columns: 3rem 2.4rem 2.4rem 1fr 2.4rem; font-size: .9rem; }
     .fila .mm { display: none; }
@@ -66,7 +73,8 @@
 <body>
 <main>
   <h1>Clima en San Francisco, Córdoba</h1>
-  <p class="sub">Promedio de 5 modelos meteorológicos · Actualizado 2026-12-17 04:45</p>
+  <p class="sub">Promedio de 5 modelos meteorológicos · Actualizado 2026-12-17 05:05</p>
+  <button id="instalar" class="instalar" hidden>📲 Instalar la app en tu celular</button>
   
     <section class="tarjeta" id="horas" data-fecha="2026-12-17">
       <h2>Hoy, hora por hora</h2>
@@ -180,6 +188,29 @@
     if (x < h) filas[i].classList.add('pasada');
     else if (x === h) filas[i].classList.add('ahora');
   }
+})();
+</script>
+<script>
+(function () {
+  // Permite instalar la página como app y verla sin conexión
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    });
+  }
+  var pedido = null;
+  var boton = document.getElementById('instalar');
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    pedido = e;
+    boton.hidden = false;
+  });
+  boton.addEventListener('click', function () {
+    if (!pedido) return;
+    pedido.prompt();
+    pedido.userChoice.then(function () { pedido = null; boton.hidden = true; });
+  });
+  window.addEventListener('appinstalled', function () { boton.hidden = true; });
 })();
 </script>
 </body>
