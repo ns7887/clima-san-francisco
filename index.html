@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clima en San Francisco, Córdoba</title>
+<style>
+  :root {
+    --fondo: #f3f6fa; --tarjeta: #ffffff; --texto: #1b2733; --suave: #5b6b7a;
+    --acento: #1f6feb; --aviso-fondo: #fff4d6; --aviso-texto: #6b4b00; --borde: #dde4ec;
+    --barra-fondo: #e3eaf2; --ahora: #e8f1ff;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fondo: #0f1620; --tarjeta: #18222e; --texto: #e8eef4; --suave: #9fb0c0;
+      --acento: #6aa5ff; --aviso-fondo: #3a2f10; --aviso-texto: #ffd982; --borde: #2a3746;
+      --barra-fondo: #263445; --ahora: #1d3250;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--fondo); color: var(--texto); line-height: 1.4; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  .sub { color: var(--suave); margin: 0 0 20px; font-size: .95rem; }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde);
+             border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  .cabecera { display: flex; justify-content: space-between; align-items: center; }
+  h2 { font-size: 1.1rem; margin: 0; }
+  .fecha { margin: 0; color: var(--suave); font-size: .9rem; }
+  .icono { font-size: 2.2rem; }
+  .temps { margin: 8px 0 2px; }
+  .max { font-size: 2.4rem; font-weight: 700; }
+  .min { margin-left: 10px; color: var(--suave); font-size: 1.1rem; }
+  .sens { margin: 0 0 4px; font-size: .95rem; }
+  .rango { margin: 0 0 10px; color: var(--suave); font-size: .85rem; }
+  .lluvia { margin: 0; }
+  .chico { color: var(--suave); font-size: .85rem; }
+  .aviso { margin: 12px 0 0; padding: 8px 12px; border-radius: 10px;
+           background: var(--aviso-fondo); color: var(--aviso-texto); font-size: .9rem; }
+  .fila { display: grid; grid-template-columns: 3.2rem 2.6rem 2.6rem 1fr 2.6rem 3.6rem;
+          align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; font-size: .95rem; }
+  .fila.encabezado { margin-top: 12px; color: var(--suave); font-size: .78rem;
+                     border-bottom: 1px solid var(--borde); border-radius: 0; }
+  .fila .t { font-weight: 700; text-align: right; }
+  .fila .s { text-align: right; color: var(--suave); }
+  .fila .p { text-align: right; }
+  .fila .mm { text-align: right; color: var(--suave); font-size: .85rem; }
+  .barra, .barra-titulo { min-width: 0; }
+  .barra-titulo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .barra { height: 10px; background: var(--barra-fondo); border-radius: 6px; overflow: hidden; }
+  .barra i { display: block; height: 100%; background: var(--acento); border-radius: 6px; }
+  .fila.pasada { opacity: .45; }
+  .fila.ahora { background: var(--ahora); font-weight: 600; }
+  .fila.ahora .h::after { content: " · ahora"; font-size: .7rem; color: var(--acento); }
+  @media (max-width: 420px) {
+    .fila { grid-template-columns: 3rem 2.4rem 2.4rem 1fr 2.4rem; font-size: .9rem; }
+    .fila .mm { display: none; }
+  }
+  .pie { color: var(--suave); font-size: .82rem; margin-top: 24px; }
+  .pie a { color: var(--acento); }
+  .pie p { margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Clima en San Francisco, Córdoba</h1>
+  <p class="sub">Promedio de 5 modelos meteorológicos · Actualizado 2026-12-17 04:45</p>
+  
+    <section class="tarjeta" id="horas" data-fecha="2026-12-17">
+      <h2>Hoy, hora por hora</h2>
+      <p class="fecha">jueves 17 de diciembre</p>
+      <p class="aviso" id="aviso-horas" hidden>⚠️ Estos datos son de otro día.
+         Volvé a ejecutar el programa para ver el pronóstico de hoy.</p>
+      <div class="fila encabezado">
+        <span class="h">Hora</span><span class="t">Temp.</span><span class="s">Sens.</span>
+        <span class="barra-titulo">Prob. de lluvia</span>
+        <span class="p"></span><span class="mm">Lluvia</span>
+      </div>
+      <div class="fila" data-hora="0"><span class="h">00:00</span><span class="t">22°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="1"><span class="h">01:00</span><span class="t">22°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="2"><span class="h">02:00</span><span class="t">22°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="3"><span class="h">03:00</span><span class="t">21°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="4"><span class="h">04:00</span><span class="t">21°</span><span class="s">21°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="5"><span class="h">05:00</span><span class="t">21°</span><span class="s">21°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="6"><span class="h">06:00</span><span class="t">21°</span><span class="s">21°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="7"><span class="h">07:00</span><span class="t">22°</span><span class="s">21°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="8"><span class="h">08:00</span><span class="t">24°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="9"><span class="h">09:00</span><span class="t">26°</span><span class="s">25°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="10"><span class="h">10:00</span><span class="t">28°</span><span class="s">27°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="11"><span class="h">11:00</span><span class="t">30°</span><span class="s">30°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="12"><span class="h">12:00</span><span class="t">31°</span><span class="s">32°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="13"><span class="h">13:00</span><span class="t">32°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="14"><span class="h">14:00</span><span class="t">33°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="15"><span class="h">15:00</span><span class="t">33°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="16"><span class="h">16:00</span><span class="t">33°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="17"><span class="h">17:00</span><span class="t">33°</span><span class="s">33°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="18"><span class="h">18:00</span><span class="t">32°</span><span class="s">32°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="19"><span class="h">19:00</span><span class="t">31°</span><span class="s">32°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="20"><span class="h">20:00</span><span class="t">29°</span><span class="s">31°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="21"><span class="h">21:00</span><span class="t">28°</span><span class="s">30°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="22"><span class="h">22:00</span><span class="t">27°</span><span class="s">28°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="23"><span class="h">23:00</span><span class="t">26°</span><span class="s">28°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div>
+    </section>
+  
+    <article class="tarjeta">
+      <div class="cabecera">
+        <div><h2>Hoy</h2><p class="fecha">17 de diciembre</p></div>
+        <div class="icono" aria-hidden="true">☀️</div>
+      </div>
+      <p class="temps"><span class="max">33°</span>
+         <span class="min">mín 21°</span></p>
+      <p class="sens">Sensación térmica: máx 34° · mín 21°</p>
+      <p class="rango">Máxima entre 32° y 36° según el modelo</p>
+      <p class="lluvia">Sin lluvia prevista</p>
+      
+    </article>
+
+    <article class="tarjeta">
+      <div class="cabecera">
+        <div><h2>Viernes</h2><p class="fecha">18 de diciembre</p></div>
+        <div class="icono" aria-hidden="true">🌧️</div>
+      </div>
+      <p class="temps"><span class="max">26°</span>
+         <span class="min">mín 20°</span></p>
+      <p class="sens">Sensación térmica: máx 28° · mín 22°</p>
+      <p class="rango">Máxima entre 24° y 27° según el modelo</p>
+      <p class="lluvia">Lluvia prevista: <strong>22,5 mm</strong><br><span class="chico">5 de 5 modelos prevén lluvia (según el modelo, entre 12,8 y 26,9 mm)</span></p>
+      
+    </article>
+
+    <article class="tarjeta">
+      <div class="cabecera">
+        <div><h2>Sábado</h2><p class="fecha">19 de diciembre</p></div>
+        <div class="icono" aria-hidden="true">☀️</div>
+      </div>
+      <p class="temps"><span class="max">31°</span>
+         <span class="min">mín 20°</span></p>
+      <p class="sens">Sensación térmica: máx 34° · mín 22°</p>
+      <p class="rango">Máxima entre 29° y 33° según el modelo</p>
+      <p class="lluvia">Sin lluvia prevista</p>
+      
+    </article>
+
+    <article class="tarjeta">
+      <div class="cabecera">
+        <div><h2>Domingo</h2><p class="fecha">20 de diciembre</p></div>
+        <div class="icono" aria-hidden="true">☀️</div>
+      </div>
+      <p class="temps"><span class="max">32°</span>
+         <span class="min">mín 21°</span></p>
+      <p class="sens">Sensación térmica: máx 36° · mín 23°</p>
+      <p class="rango">Máxima entre 31° y 33° según el modelo</p>
+      <p class="lluvia">Sin lluvia prevista</p>
+      
+    </article>
+
+    <article class="tarjeta">
+      <div class="cabecera">
+        <div><h2>Lunes</h2><p class="fecha">21 de diciembre</p></div>
+        <div class="icono" aria-hidden="true">🌦️</div>
+      </div>
+      <p class="temps"><span class="max">35°</span>
+         <span class="min">mín 24°</span></p>
+      <p class="sens">Sensación térmica: máx 40° · mín 27°</p>
+      <p class="rango">Máxima entre 33° y 37° según el modelo</p>
+      <p class="lluvia">Lluvia prevista: <strong>1,9 mm</strong><br><span class="chico">2 de 4 modelos prevén lluvia (según el modelo, entre 0,0 y 5,4 mm)</span></p>
+      
+    </article>
+  <footer class="pie">
+    <p><strong>Cómo se calcula:</strong> promediamos los pronósticos de modelos de
+       instituciones meteorológicas de todo el mundo. Es un pronóstico automático
+       y no oficial. Todavía no medimos cuál de ellos acierta más en San Francisco,
+       por eso por ahora todos pesan igual.</p>
+    <p><strong>Probabilidad de lluvia:</strong> es el porcentaje de modelos que prevén
+       lluvia en esa hora. Si los 5 modelos coinciden, marca 100%; es una guía
+       del grado de acuerdo entre ellos, no una probabilidad estadística exacta.</p>
+    <p><strong>Sensación térmica:</strong> cómo se siente la temperatura teniendo en cuenta
+       humedad, viento y sol, según el cálculo de Open-Meteo. Es un promedio de los
+       modelos, igual que la temperatura.</p>
+    <p><strong>Alertas oficiales:</strong> ante tormentas fuertes, granizo o vientos,
+       consultá siempre al <a href="https://www.smn.gob.ar">Servicio Meteorológico Nacional</a>.</p>
+    <p><strong>Créditos:</strong> modelos de ECMWF (Centro Europeo de Pronósticos a Plazo Medio), NOAA (EE.UU.), DWD (Servicio Meteorológico de Alemania), Environment and Climate Change Canada, Météo-France.
+       Datos obtenidos a través de <a href="https://open-meteo.com">Open-Meteo.com</a>
+       (licencia CC BY 4.0).</p>
+  </footer>
+</main>
+<script>
+(function () {
+  var s = document.getElementById('horas');
+  if (!s) return;
+  var d = new Date();
+  var hoy = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  if (s.getAttribute('data-fecha') !== hoy) {
+    document.getElementById('aviso-horas').hidden = false;
+    return;
+  }
+  var h = d.getHours();
+  var filas = s.querySelectorAll('.fila[data-hora]');
+  for (var i = 0; i < filas.length; i++) {
+    var x = parseInt(filas[i].getAttribute('data-hora'), 10);
+    if (x < h) filas[i].classList.add('pasada');
+    else if (x === h) filas[i].classList.add('ahora');
+  }
+})();
+</script>
+</body>
+</html>
