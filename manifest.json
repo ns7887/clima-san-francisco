@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Clima San Francisco (Córdoba)",
+  "short_name": "Clima SF",
+  "description": "Pronóstico del tiempo para San Francisco, Córdoba: temperatura, sensación térmica y lluvia hora por hora.",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fa",
+  "theme_color": "#1f6feb",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
