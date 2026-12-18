@@ -3,14 +3,16 @@ Pronóstico para San Francisco (Córdoba): promedio de varios modelos.
 
 Qué hace:
   1. Le pide a Open-Meteo el pronóstico de 8 días (hoy + los 7 siguientes),
-     diario y por hora, de 6 modelos.
+     diario y por hora, de 6 modelos: temperatura, sensación térmica, lluvia,
+     viento, nubosidad e índice UV.
   2. Guarda TODOS los modelos en "historial_pronosticos.csv" (diario) y
      "historial_horario.csv" (por hora, primeros 3 días), para medir más
      adelante cuál acierta más en la ciudad.
   3. Calcula el promedio de los modelos elegidos en USAR_EN_PROMEDIO.
   4. Calcula la hora exacta de amanecer y atardecer para la ciudad.
-  5. Crea "index.html": la página con un menú lateral con tres secciones:
-     Hoy (próximas 24 horas), Semana (próximos 7 días) y Amanecer/atardecer.
+  5. Crea "index.html": la página con un menú lateral (Hoy, Semana,
+     Amanecer/atardecer), recomendaciones rápidas, índice UV, viento y un
+     fondo que cambia según la hora del día y el clima.
 
 Datos: Open-Meteo.com (licencia CC BY 4.0). Uso gratuito no comercial.
 No necesita instalar nada extra, solo Python.
@@ -65,6 +67,10 @@ USAR_EN_PROMEDIO = [
     "Météo-France",
 ]
 
+# El índice UV solo lo publica el modelo GFS: los demás servicios
+# meteorológicos no lo incluyen en sus datos abiertos.
+MODELOS_CON_UV = {"gfs_seamless"}
+
 # Créditos a las instituciones que generan cada modelo
 CREDITOS = {
     "ECMWF (europeo)": "ECMWF (Centro Europeo de Pronósticos a Plazo Medio)",
@@ -96,23 +102,60 @@ DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "doming
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
+# Categorías (las mismas se usan en el JavaScript de la página).
+# UV: escala de la Organización Mundial de la Salud.
+UV_CATEGORIAS = ["Bajo", "Moderado", "Alto", "Muy alto", "Extremo"]
+# Viento (velocidad a 10 m): umbrales de la escala de Beaufort, en km/h.
+VIENTO_CATEGORIAS = ["Calmo", "Brisa suave", "Brisa fresca", "Viento fuerte", "Viento muy fuerte"]
+
+
+def categoria_uv(uv):
+    """0 = Bajo (0-2), 1 = Moderado (3-5), 2 = Alto (6-7), 3 = Muy alto (8-10), 4 = Extremo (11+)."""
+    u = int(round(uv))
+    return 0 if u < 3 else 1 if u < 6 else 2 if u < 8 else 3 if u < 11 else 4
+
+
+def categoria_viento(kmh):
+    """0 = Calmo (<12), 1 = Brisa suave (12-28), 2 = Brisa fresca (29-38), 3 = Fuerte (39-61), 4 = Muy fuerte (62+)."""
+    v = int(round(kmh))
+    return 0 if v < 12 else 1 if v < 29 else 2 if v < 39 else 3 if v < 62 else 4
+
 
 # ----------------------------------------------------------------------------
 # Descarga de datos
 # ----------------------------------------------------------------------------
 
-def pedir_pronostico(codigo_modelo, con_sensacion=True):
+# Si Open-Meteo rechaza algún dato para un modelo (error 400), se vuelve a
+# pedir sacando datos opcionales, de más a menos, hasta que lo acepte.
+NIVELES = [
+    {"sensacion": True, "viento": True, "nubes": True, "uv": True},
+    {"sensacion": True, "viento": True, "nubes": True, "uv": False},
+    {"sensacion": True, "viento": False, "nubes": False, "uv": False},
+    {"sensacion": False, "viento": False, "nubes": False, "uv": False},
+]
+
+
+def pedir_pronostico(codigo_modelo, nivel=0):
     """Pide a Open-Meteo el pronóstico diario y por hora de un modelo."""
-    diario = "temperature_2m_max,temperature_2m_min,precipitation_sum"
-    por_hora = "temperature_2m,precipitation"
-    if con_sensacion:
-        diario += ",apparent_temperature_max,apparent_temperature_min"
-        por_hora += ",apparent_temperature"
+    n = NIVELES[nivel]
+    diario = ["temperature_2m_max", "temperature_2m_min", "precipitation_sum"]
+    por_hora = ["temperature_2m", "precipitation"]
+    if n["sensacion"]:
+        diario += ["apparent_temperature_max", "apparent_temperature_min"]
+        por_hora += ["apparent_temperature"]
+    if n["viento"]:
+        diario += ["wind_speed_10m_max", "wind_gusts_10m_max"]
+        por_hora += ["wind_speed_10m", "wind_gusts_10m", "wind_direction_10m"]
+    if n["nubes"]:
+        por_hora += ["cloud_cover"]
+    if n["uv"] and codigo_modelo in MODELOS_CON_UV:
+        diario += ["uv_index_max"]
+        por_hora += ["uv_index"]
     parametros = {
         "latitude": LATITUD,
         "longitude": LONGITUD,
-        "daily": diario,
-        "hourly": por_hora,
+        "daily": ",".join(diario),
+        "hourly": ",".join(por_hora),
         "timezone": "America/Argentina/Cordoba",
         "forecast_days": DIAS_PRONOSTICO,
         "models": codigo_modelo,
@@ -123,13 +166,16 @@ def pedir_pronostico(codigo_modelo, con_sensacion=True):
 
 
 def pedir_con_respaldo(codigo_modelo):
-    """Si un modelo no acepta la sensación térmica, se lo pide sin ella."""
-    try:
-        return pedir_pronostico(codigo_modelo, con_sensacion=True)
-    except HTTPError as e:
-        if e.code == 400:
-            return pedir_pronostico(codigo_modelo, con_sensacion=False)
-        raise
+    """Prueba pedir todo y, si un modelo rechaza algo, vuelve a pedir con menos datos."""
+    ultimo_error = None
+    for nivel in range(len(NIVELES)):
+        try:
+            return pedir_pronostico(codigo_modelo, nivel)
+        except HTTPError as e:
+            if e.code != 400:
+                raise
+            ultimo_error = e
+    raise ultimo_error
 
 
 def descargar_todo():
@@ -195,16 +241,35 @@ def promedio_o_none(valores):
     return mean(valores) if valores else None
 
 
+def direccion_media(grados):
+    """Promedio de direcciones del viento (en grados), teniendo en cuenta que 359° y 1° son casi iguales."""
+    if not grados:
+        return None
+    s = sum(math.sin(math.radians(g)) for g in grados)
+    c = sum(math.cos(math.radians(g)) for g in grados)
+    if abs(s) < 1e-9 and abs(c) < 1e-9:
+        return None
+    return math.degrees(math.atan2(s, c)) % 360
+
+
+# Nombre interno -> nombre del dato en Open-Meteo
+CLAVES_DIARIAS = {
+    "tmax": "temperature_2m_max", "tmin": "temperature_2m_min", "lluvia": "precipitation_sum",
+    "smax": "apparent_temperature_max", "smin": "apparent_temperature_min",
+    "uvmax": "uv_index_max", "vmax": "wind_speed_10m_max", "rmax": "wind_gusts_10m_max",
+}
+CLAVES_HORARIAS = {
+    "t": "temperature_2m", "ll": "precipitation", "s": "apparent_temperature",
+    "uv": "uv_index", "v": "wind_speed_10m", "r": "wind_gusts_10m",
+    "d": "wind_direction_10m", "n": "cloud_cover",
+}
+
+
 def valores_por_fecha(d):
-    """Convierte los datos diarios de un modelo en {fecha: (tmax, tmin, lluvia, smax, smin)}."""
-    return {
-        fecha: (tmax, tmin, lluvia, smax, smin)
-        for fecha, tmax, tmin, lluvia, smax, smin in zip(
-            d["time"], d["temperature_2m_max"], d["temperature_2m_min"],
-            d["precipitation_sum"],
-            _lista(d, "apparent_temperature_max"),
-            _lista(d, "apparent_temperature_min"))
-    }
+    """Datos diarios de un modelo como {fecha: {tmax, tmin, lluvia, smax, ...}}."""
+    columnas = {clave: _lista(d, nombre) for clave, nombre in CLAVES_DIARIAS.items()}
+    return {fecha: {clave: columnas[clave][i] for clave in CLAVES_DIARIAS}
+            for i, fecha in enumerate(d["time"])}
 
 
 def calcular_promedios(diarios):
@@ -215,19 +280,12 @@ def calcular_promedios(diarios):
 
     dias = []
     for fecha in fechas:
-        tmaxs, tmins, lluvias, smaxs, smins = [], [], [], [], []
+        v = {clave: [] for clave in CLAVES_DIARIAS}
         for datos in por_modelo.values():
-            tmax, tmin, lluvia, smax, smin = datos.get(fecha, (None,) * 5)
-            if tmax is not None:
-                tmaxs.append(tmax)
-            if tmin is not None:
-                tmins.append(tmin)
-            if lluvia is not None:
-                lluvias.append(lluvia)
-            if smax is not None:
-                smaxs.append(smax)
-            if smin is not None:
-                smins.append(smin)
+            for clave, valor in datos.get(fecha, {}).items():
+                if valor is not None:
+                    v[clave].append(valor)
+        tmaxs, tmins, lluvias = v["tmax"], v["tmin"], v["lluvia"]
         if not tmaxs or not tmins:
             continue  # ningún modelo tiene datos para ese día
 
@@ -236,8 +294,11 @@ def calcular_promedios(diarios):
             "fecha": fecha,
             "tmax": mean(tmaxs),
             "tmin": mean(tmins),
-            "sens_max": promedio_o_none(smaxs),
-            "sens_min": promedio_o_none(smins),
+            "sens_max": promedio_o_none(v["smax"]),
+            "sens_min": promedio_o_none(v["smin"]),
+            "uv_max": promedio_o_none(v["uvmax"]),
+            "viento_max": promedio_o_none(v["vmax"]),
+            "rafaga_max": promedio_o_none(v["rmax"]),
             "tmax_rango": (min(tmaxs), max(tmaxs)),
             "lluvia": mean(lluvias) if lluvias else 0.0,
             "lluvia_rango": (min(lluvias), max(lluvias)) if lluvias else (0.0, 0.0),
@@ -263,37 +324,38 @@ def calcular_horas(horarios, usados, fecha_texto, cantidad=96):
         h = horarios.get(m)
         if not h:
             continue
+        columnas = {clave: _lista(h, nombre) for clave, nombre in CLAVES_HORARIAS.items()}
         por_modelo[m] = {
-            hora: (t, ll, sens)
-            for hora, t, ll, sens in zip(
-                h["time"], h["temperature_2m"], h["precipitation"],
-                _lista(h, "apparent_temperature"))
+            hora: {clave: columnas[clave][i] for clave in CLAVES_HORARIAS}
+            for i, hora in enumerate(h["time"])
         }
 
     inicio = datetime.strptime(fecha_texto, "%Y-%m-%d")
     horas = []
     for k in range(cantidad):
         momento = inicio + timedelta(hours=k)
-        clave = momento.strftime("%Y-%m-%dT%H:00")
-        temps, lluvias, sensaciones = [], [], []
+        clave_hora = momento.strftime("%Y-%m-%dT%H:00")
+        v = {clave: [] for clave in CLAVES_HORARIAS}
         for datos in por_modelo.values():
-            t, ll, sens = datos.get(clave, (None, None, None))
-            if t is not None:
-                temps.append(t)
-            if ll is not None:
-                lluvias.append(ll)
-            if sens is not None:
-                sensaciones.append(sens)
-        if not temps:
+            for clave, valor in datos.get(clave_hora, {}).items():
+                if valor is not None:
+                    v[clave].append(valor)
+        if not v["t"]:
             continue
+        lluvias = v["ll"]
         con_lluvia = sum(1 for x in lluvias if x >= UMBRAL_LLUVIA_HORA_MM)
         horas.append({
             "fecha": momento.strftime("%Y-%m-%d"),
             "hora": momento.hour,
-            "temp": mean(temps),
-            "sens": promedio_o_none(sensaciones),
+            "temp": mean(v["t"]),
+            "sens": promedio_o_none(v["s"]),
             "lluvia_mm": mean(lluvias) if lluvias else 0.0,
             "prob": round(100 * con_lluvia / len(lluvias)) if lluvias else 0,
+            "uv": promedio_o_none(v["uv"]),
+            "viento": promedio_o_none(v["v"]),
+            "rafaga": promedio_o_none(v["r"]),
+            "dir": direccion_media(v["d"]),
+            "nubes": promedio_o_none(v["n"]),
         })
     return horas
 
@@ -304,11 +366,19 @@ def ventana_horas(horas, ahora_dt, cantidad=24):
     return [h for h in horas if (h["fecha"], h["hora"]) >= actual][:cantidad]
 
 
+def _redondeado(x, decimales=0):
+    if x is None:
+        return None
+    return round(x, decimales) if decimales else int(round(x))
+
+
 def horas_json(horas):
     """Todas las horas, en formato compacto, para que la página elija las 24 que corresponden."""
     filas = [{"f": h["fecha"], "h": h["hora"], "t": round(h["temp"], 1),
-              "s": None if h["sens"] is None else round(h["sens"], 1),
-              "p": h["prob"], "mm": round(h["lluvia_mm"], 2)} for h in horas]
+              "s": _redondeado(h["sens"], 1), "p": h["prob"], "mm": round(h["lluvia_mm"], 2),
+              "u": _redondeado(h["uv"], 1), "v": _redondeado(h["viento"]),
+              "r": _redondeado(h["rafaga"]), "d": _redondeado(h["dir"]),
+              "n": _redondeado(h["nubes"])} for h in horas]
     return json.dumps(filas, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -384,8 +454,16 @@ def calcular_sol_dias(fecha_texto, cantidad):
             "amanecer": hhmm(amanecer),
             "atardecer": hhmm(atardecer),
             "duracion": duracion(atardecer - amanecer),
+            "a_min": int(round(amanecer)),
+            "t_min": int(round(atardecer)),
         })
     return lista
+
+
+def sol_json(sol):
+    """Amanecer y atardecer en minutos, para que la página sepa en qué momento del día está."""
+    return json.dumps([{"f": s["fecha"], "a": s["a_min"], "t": s["t_min"]} for s in sol],
+                      separators=(",", ":"))
 
 
 # ----------------------------------------------------------------------------
@@ -409,6 +487,16 @@ def etiqueta_fecha(fecha_texto):
     return dia, f"{f.day} de {MESES[f.month - 1]}"
 
 
+def dia_relativo(fecha_texto):
+    """'de hoy', 'de mañana' o 'del sábado' (para decir hasta cuándo llega la tabla)."""
+    dia, _ = etiqueta_fecha(fecha_texto)
+    if dia == "Hoy":
+        return "de hoy"
+    if dia == "Mañana":
+        return "de mañana"
+    return "del " + dia.lower()
+
+
 def icono(lluvia_mm):
     if lluvia_mm < 1:
         return "☀️"
@@ -424,8 +512,26 @@ def aviso_discrepancia(d):
             'tomá el pronóstico con cautela.</p>')
 
 
+def linea_uv_viento(d):
+    """Índice UV máximo y viento máximo del día, con su categoría."""
+    partes = []
+    if d.get("uv_max") is not None:
+        c = categoria_uv(d["uv_max"])
+        partes.append(f'UV máx <strong>{num(d["uv_max"])}</strong> '
+                      f'<span class="chip c{c}">{UV_CATEGORIAS[c]}</span>')
+    if d.get("viento_max") is not None:
+        c = categoria_viento(d["viento_max"])
+        texto = f'Viento hasta <strong>{num(d["viento_max"])} km/h</strong>'
+        if d.get("rafaga_max") is not None:
+            texto += f' (ráfagas {num(d["rafaga_max"])})'
+        partes.append(f'{texto} <span class="chip w{c}">{VIENTO_CATEGORIAS[c]}</span>')
+    if not partes:
+        return ""
+    return '<p class="uvv">' + "<br>".join(partes) + "</p>"
+
+
 def tarjeta_hoy_html(d, sol_hoy):
-    """Resumen del día de hoy: máxima, mínima, sensación térmica, lluvia y sol."""
+    """Resumen del día de hoy: máxima, mínima, sensación térmica, lluvia, UV, viento y sol."""
     dia, fecha = etiqueta_fecha(d["fecha"])
     lmin, lmax = d["lluvia_rango"]
     tmax_min, tmax_max = d["tmax_rango"]
@@ -450,27 +556,18 @@ def tarjeta_hoy_html(d, sol_hoy):
     return f"""
     <article class="tarjeta">
       <div class="cabecera">
-        <div><h2>{dia}</h2><p class="fecha">{fecha}</p></div>
+        <div><h2>Resumen de {dia.lower()}</h2><p class="fecha">{fecha}</p></div>
         <div class="icono" aria-hidden="true">{icono(d["lluvia"])}</div>
       </div>
       <p class="temps"><span class="max">{num(d["tmax"])}°</span>
          <span class="min">mín {num(d["tmin"])}°</span></p>
       {sens}
       {sol}
+      {linea_uv_viento(d)}
       <p class="rango">Máxima entre {num(tmax_min)}° y {num(tmax_max)}° según el modelo</p>
       <p class="lluvia">{lluvia}</p>
       {aviso_discrepancia(d)}
     </article>"""
-
-
-def dia_relativo(fecha_texto):
-    """'de hoy', 'de mañana' o 'del sábado' (para decir hasta cuándo llega la tabla)."""
-    dia, _ = etiqueta_fecha(fecha_texto)
-    if dia == "Hoy":
-        return "de hoy"
-    if dia == "Mañana":
-        return "de mañana"
-    return "del " + dia.lower()
 
 
 def horas_html(ventana):
@@ -514,7 +611,7 @@ def horas_html(ventana):
 
 
 def semana_html(dias, fecha_hoy, cantidad_modelos):
-    """Máxima, mínima y probabilidad de lluvia de cada uno de los 7 días siguientes."""
+    """Máxima, mínima, probabilidad de lluvia, UV y viento de cada uno de los 7 días siguientes."""
     futuros = [d for d in dias if d["fecha"] > fecha_hoy][:7]
     if not futuros:
         return '<p class="chico">No hay datos para los próximos días.</p>'
@@ -540,6 +637,7 @@ def semana_html(dias, fecha_hoy, cantidad_modelos):
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>{d["prob"]}%</strong></div>
       <div class="barra"><i style="width:{d["prob"]}%"></i></div>
       <p class="chico detalle">{detalle}</p>
+      {linea_uv_viento(d)}
       {aviso_discrepancia(d)}
     </article>""")
     return "\n".join(tarjetas)
@@ -602,6 +700,8 @@ PLANTILLA = """<!DOCTYPE html>
     --fondo: #f3f6fa; --tarjeta: #ffffff; --texto: #1b2733; --suave: #5b6b7a;
     --acento: #1f6feb; --aviso-fondo: #fff4d6; --aviso-texto: #6b4b00; --borde: #dde4ec;
     --barra-fondo: #e3eaf2; --ahora: #e8f1ff; --menu-ancho: 280px;
+    /* Colores del cielo: el JavaScript los cambia según la hora y el clima */
+    --cielo-a: #1757b5; --cielo-b: #7cc0fa; --texto-cielo: #ffffff;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
@@ -612,11 +712,17 @@ PLANTILLA = """<!DOCTYPE html>
     }
   }
   * { box-sizing: border-box; }
+  html { background: var(--cielo-b); }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         background: var(--fondo); color: var(--texto); line-height: 1.4; }
+         color: var(--texto); line-height: 1.4; position: relative; }
+  /* Fondo de cielo: un degradé fijo detrás de todo el contenido */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1;
+                 background: linear-gradient(180deg, var(--cielo-a), var(--cielo-b)); }
   main { max-width: 640px; margin: 0 auto; padding: 16px 16px 40px; }
   h1 { font-size: 1.4rem; margin: 8px 0 4px; }
-  .sub { color: var(--suave); margin: 0 0 16px; font-size: .95rem; }
+  .sub { margin: 0 0 16px; font-size: .95rem; }
+  h1, .sub, .titulo-vista { color: var(--texto-cielo); text-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+  .titulo-vista { font-size: 1.1rem; margin: 0 0 10px; }
 
   /* Barra superior y menú lateral */
   .barra-sup { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
@@ -661,9 +767,39 @@ PLANTILLA = """<!DOCTYPE html>
   .lluvia { margin: 0; }
   .chico { color: var(--suave); font-size: .85rem; }
   .detalle { margin: 8px 0 0; }
+  .uvv { margin: 8px 0 6px; font-size: .92rem; line-height: 1.7; }
   .aviso { margin: 12px 0 0; padding: 8px 12px; border-radius: 10px;
            background: var(--aviso-fondo); color: var(--aviso-texto); font-size: .9rem; }
+  #aviso-viejo { margin: 0 0 14px; }
   .prob-fila { display: flex; justify-content: space-between; margin: 10px 0 6px; }
+
+  /* Etiquetas de color (UV y viento) */
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .78rem;
+          font-weight: 700; color: #1b2733; text-align: center; }
+  .c0, .w0 { background: #7bd88f; }
+  .c1 { background: #ffe066; }
+  .c2 { background: #ffb347; }
+  .c3 { background: #ff7b6b; }
+  .c4 { background: #c792ea; }
+  .w1 { background: #c4e86a; }
+  .w2 { background: #ffe066; }
+  .w3 { background: #ffb347; }
+  .w4 { background: #ff7b6b; }
+
+  /* Recomendaciones y panel "Ahora" */
+  .reco { list-style: none; margin: 10px 0 0; padding: 0; }
+  .reco li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--borde); }
+  .reco li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .reco-ico { font-size: 1.3rem; line-height: 1.35; }
+  .ahora-cab { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .ahora-icono { font-size: 2.6rem; line-height: 1; }
+  .ahora-cab p { margin: 2px 0 0; }
+  .indicadores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .ind { display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+         border: 1px solid var(--borde); border-radius: 12px; padding: 10px; background: var(--fondo); }
+  .ind-etq { color: var(--suave); font-size: .78rem; font-weight: 600; }
+  .ind-valor { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+  .ind-valor small { font-size: .85rem; font-weight: 600; }
 
   /* Hora por hora */
   .fila { display: grid; grid-template-columns: 3.2rem 2.6rem 2.6rem 1fr 2.6rem 3.6rem;
@@ -701,9 +837,11 @@ PLANTILLA = """<!DOCTYPE html>
     .fila { grid-template-columns: 3rem 2.4rem 2.4rem 1fr 2.4rem; font-size: .9rem; }
     .fila .mm { display: none; }
   }
-  .pie { color: var(--suave); font-size: .82rem; margin-top: 24px; }
+  .pie { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px;
+         padding: 16px; color: var(--suave); font-size: .82rem; margin-top: 24px; }
   .pie a { color: var(--acento); }
   .pie p { margin: 0 0 10px; }
+  .pie p:last-child { margin-bottom: 0; }
 </style>
 </head>
 <body>
@@ -726,6 +864,36 @@ PLANTILLA = """<!DOCTYPE html>
   <button id="instalar" class="instalar" hidden>📲 Instalar la app en tu celular</button>
 
   <div id="vista-hoy" class="vista activa">
+    <section class="tarjeta" id="recomendaciones" hidden>
+      <h2>Recomendaciones</h2>
+      <p class="fecha">Para las próximas 24 horas</p>
+      <ul class="reco" id="recomendaciones-lista"></ul>
+    </section>
+    <section class="tarjeta" id="ahora" hidden>
+      <h2>Ahora</h2>
+      <p class="fecha" id="ahora-sub"></p>
+      <div class="ahora-cab">
+        <div class="ahora-icono" id="ahora-icono" aria-hidden="true"></div>
+        <div>
+          <span class="max" id="ahora-temp"></span><span class="min" id="ahora-sens"></span>
+          <p class="chico" id="ahora-cielo"></p>
+        </div>
+      </div>
+      <div class="indicadores">
+        <div class="ind">
+          <span class="ind-etq">Índice UV</span>
+          <span class="ind-valor" id="uv-valor"></span>
+          <span class="chip" id="uv-chip"></span>
+          <span class="chico" id="uv-detalle"></span>
+        </div>
+        <div class="ind">
+          <span class="ind-etq">Viento</span>
+          <span class="ind-valor" id="viento-valor"></span>
+          <span class="chip" id="viento-chip"></span>
+          <span class="chico" id="viento-detalle"></span>
+        </div>
+      </div>
+    </section>
     {{HOY}}
   </div>
 
@@ -751,6 +919,18 @@ PLANTILLA = """<!DOCTYPE html>
     <p><strong>Sensación térmica:</strong> cómo se siente la temperatura teniendo en cuenta
        humedad, viento y sol, según el cálculo de Open-Meteo. Es un promedio de los
        modelos, igual que la temperatura.</p>
+    <p><strong>Índice UV:</strong> lo publica un solo modelo (el GFS de NOAA), porque los demás
+       servicios meteorológicos no lo incluyen en sus datos abiertos. Tiene en cuenta la
+       nubosidad prevista. Las categorías son las de la Organización Mundial de la Salud:
+       bajo (0-2), moderado (3-5), alto (6-7), muy alto (8-10) y extremo (11 o más).</p>
+    <p><strong>Viento:</strong> velocidad a 10 metros de altura y dirección de la que sopla.
+       Las categorías siguen la escala de Beaufort: calmo (menos de 12 km/h), brisa suave
+       (12-28), brisa fresca (29-38), viento fuerte (39-61) y viento muy fuerte (62 o más).
+       Las ráfagas son picos más cortos que el viento medio.</p>
+    <p><strong>Recomendaciones:</strong> son sugerencias generales y automáticas según el
+       pronóstico de las próximas 24 horas. No reemplazan las alertas oficiales.</p>
+    <p><strong>Fondo:</strong> cambia según la hora del día (amanecer y atardecer reales de
+       la ciudad) y el clima del momento.</p>
     <p><strong>Amanecer y atardecer:</strong> se calculan astronómicamente para las coordenadas
        de la ciudad, en hora de Argentina. Pueden variar unos segundos según el relieve.</p>
     <p><strong>Alertas oficiales:</strong> ante tormentas fuertes, granizo o vientos,
@@ -761,30 +941,33 @@ PLANTILLA = """<!DOCTYPE html>
   </footer>
 </main>
 <script type="application/json" id="datos-horas">{{DATOS_HORAS}}</script>
+<script type="application/json" id="datos-sol">{{DATOS_SOL}}</script>
 <script>
 (function () {
+  // ---------------------------------------------------------------------------
   // Menú lateral y secciones (Hoy, Semana, Amanecer / atardecer)
+  // ---------------------------------------------------------------------------
   var vistas = ['hoy', 'semana', 'sol'];
   var nombres = { hoy: 'Hoy', semana: 'Semana', sol: 'Amanecer / atardecer' };
   var menu = document.getElementById('menu');
-  var fondo = document.getElementById('fondo-menu');
+  var fondoMenu = document.getElementById('fondo-menu');
   var boton = document.getElementById('menu-btn');
   var titulo = document.getElementById('titulo-sup');
 
   function cerrar() {
     menu.classList.remove('abierto');
-    fondo.hidden = true;
+    fondoMenu.hidden = true;
     boton.setAttribute('aria-expanded', 'false');
   }
   function abrir() {
     menu.classList.add('abierto');
-    fondo.hidden = false;
+    fondoMenu.hidden = false;
     boton.setAttribute('aria-expanded', 'true');
   }
   boton.addEventListener('click', function () {
     if (menu.classList.contains('abierto')) cerrar(); else abrir();
   });
-  fondo.addEventListener('click', cerrar);
+  fondoMenu.addEventListener('click', cerrar);
   menu.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('a')) cerrar();
   });
@@ -810,22 +993,28 @@ PLANTILLA = """<!DOCTYPE html>
   window.addEventListener('hashchange', mostrar);
   mostrar();
 
-  // Próximas 24 horas, empezando por la hora que está transcurriendo.
-  // Se usa siempre la hora de Argentina (UTC-3, sin horario de verano),
-  // aunque el celular esté configurado en otra zona.
+  // ---------------------------------------------------------------------------
+  // Datos y utilidades. Se usa siempre la hora de Argentina (UTC-3, sin horario
+  // de verano), aunque el celular esté configurado en otra zona.
+  // ---------------------------------------------------------------------------
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
                'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var principal = document.querySelector('main');
-  var contenedor = document.getElementById('horas-filas');
-  var subtitulo = document.getElementById('horas-sub');
   var avisoViejo = document.getElementById('aviso-viejo');
-  var datos = [];
-  try { datos = JSON.parse(document.getElementById('datos-horas').textContent); } catch (e) { datos = []; }
-  var ultimaClave = '';
+
+  function leer(id) {
+    try { return JSON.parse(document.getElementById(id).textContent); } catch (e) { return []; }
+  }
+  var datos = leer('datos-horas');
+  var sol = leer('datos-sol');
 
   function dos(n) { return (n < 10 ? '0' : '') + n; }
   function fechaTexto(d) { return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()); }
+  function ahoraArgentina() {
+    var d = new Date(Date.now() - 3 * 3600 * 1000);
+    return { f: fechaTexto(d), h: d.getUTCHours(), m: d.getUTCMinutes() };
+  }
   function sumarDias(f, n) {
     var p = f.split('-');
     return fechaTexto(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)));
@@ -847,36 +1036,268 @@ PLANTILLA = """<!DOCTYPE html>
   }
   function fechaLarga(f) { var p = f.split('-'); return (+p[2]) + ' de ' + MESES[+p[1] - 1]; }
 
-  function dibujar() {
+  // "esta tarde", "mañana por la mañana", "de madrugada"...
+  function parte(f, h, hoy) {
+    var p = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 20 ? 'tarde' : 'noche';
+    if (f === hoy) {
+      return { madrugada: 'de madrugada', manana: 'esta mañana', tarde: 'esta tarde', noche: 'esta noche' }[p];
+    }
+    var dia = f === sumarDias(hoy, 1) ? 'mañana' : 'el ' + diaSemana(f);
+    return { madrugada: dia + ' de madrugada', manana: dia + ' por la mañana',
+             tarde: dia + ' por la tarde', noche: dia + ' por la noche' }[p];
+  }
+
+  // Categorías (las mismas que usa el script de Python)
+  var UV_NOMBRES = ['Bajo', 'Moderado', 'Alto', 'Muy alto', 'Extremo'];
+  var VIENTO_NOMBRES = ['Calmo', 'Brisa suave', 'Brisa fresca', 'Viento fuerte', 'Viento muy fuerte'];
+  function catUV(u) { u = Math.round(u); return u < 3 ? 0 : u < 6 ? 1 : u < 8 ? 2 : u < 11 ? 3 : 4; }
+  function catViento(v) { v = Math.round(v); return v < 12 ? 0 : v < 29 ? 1 : v < 39 ? 2 : v < 62 ? 3 : 4; }
+  var PUNTOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
+  function punto(g) { return PUNTOS[Math.round(g / 45) % 8]; }
+
+  function extremo(lista, valor, mayor) {   // {v, d} del máximo (o mínimo), ignorando datos vacíos
+    var mejor = null;
+    for (var i = 0; i < lista.length; i++) {
+      var x = valor(lista[i]);
+      if (x === null || x === undefined) continue;
+      if (mejor === null || (mayor ? x > mejor.v : x < mejor.v)) mejor = { v: x, d: lista[i] };
+    }
+    return mejor;
+  }
+  function rachas(lista, cumple) {          // tramos de horas seguidas que cumplen una condición
+    var res = [], ini = -1;
+    for (var i = 0; i < lista.length; i++) {
+      if (cumple(lista[i])) { if (ini < 0) ini = i; }
+      else if (ini >= 0) { res.push({ i: ini, j: i - 1 }); ini = -1; }
+    }
+    if (ini >= 0) res.push({ i: ini, j: lista.length - 1 });
+    return res;
+  }
+  function hastaLas(d) { return dos((d.h + 1) % 24) + ':00'; }
+
+  function buscar(f, h) {
+    for (var i = 0; i < datos.length; i++) if (datos[i].f === f && datos[i].h === h) return datos[i];
+    return null;
+  }
+  function ventanaDe(a) {
+    return datos.filter(function (d) { return d.f > a.f || (d.f === a.f && d.h >= a.h); }).slice(0, 24);
+  }
+  function solDe(f) {
+    for (var i = 0; i < sol.length; i++) if (sol[i].f === f) return sol[i];
+    return null;
+  }
+  function esDeNoche(a) {
+    var s = solDe(a.f), min = a.h * 60 + a.m;
+    return s ? (min < s.a || min >= s.t) : (a.h < 6 || a.h >= 20);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fondo: cambia según la hora del día (con el amanecer y atardecer reales) y el clima
+  // ---------------------------------------------------------------------------
+  var TEMAS = {
+    noche:     { despejado: ['#0b1530', '#27408b'], nublado: ['#141a26', '#3a4558'] },
+    amanecer:  { despejado: ['#34428a', '#ffb07c'], nublado: ['#434c68', '#b89c90'] },
+    dia:       { despejado: ['#1757b5', '#7cc0fa'], nublado: ['#4a5d70', '#b4c3d1'], lluvia: ['#44566a', '#8da1b2'] },
+    atardecer: { despejado: ['#2c3b82', '#ff8d5a'], nublado: ['#3d4560', '#bb8e7d'] }
+  };
+  function faseDelDia(a) {
+    var s = solDe(a.f), min = a.h * 60 + a.m;
+    if (!s) return (a.h >= 7 && a.h < 19) ? 'dia' : 'noche';
+    if (min < s.a - 40) return 'noche';
+    if (min < s.a + 50) return 'amanecer';
+    if (min < s.t - 60) return 'dia';
+    if (min < s.t + 45) return 'atardecer';
+    return 'noche';
+  }
+  function climaDe(fila) {
+    if (!fila) return 'despejado';
+    if (fila.p >= 60) return 'lluvia';
+    if (fila.n !== null && fila.n >= 65) return 'nublado';
+    return 'despejado';
+  }
+  function aplicarTema(a, fila) {
+    var fase = faseDelDia(a), clima = climaDe(fila);
+    var colores = TEMAS[fase][clima] || TEMAS[fase].nublado;
+    var raiz = document.documentElement;
+    raiz.style.setProperty('--cielo-a', colores[0]);
+    raiz.style.setProperty('--cielo-b', colores[1]);
+    raiz.setAttribute('data-fase', fase);
+    raiz.setAttribute('data-clima', clima);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Panel "Ahora": cielo, temperatura, índice UV y viento de la hora en curso
+  // ---------------------------------------------------------------------------
+  function cielo(fila, noche) {
+    if (fila.p >= 60) return { icono: '🌧️', texto: 'Lluvia probable' };
+    if (fila.p >= 40) return { icono: '🌦️', texto: 'Posibilidad de lluvia' };
+    var n = fila.n;
+    if (n === null) return { icono: noche ? '🌙' : '🌤️', texto: 'Sin dato de nubosidad' };
+    if (n < 15) return { icono: noche ? '🌙' : '☀️', texto: 'Despejado' };
+    if (n < 35) return { icono: noche ? '🌙' : '🌤️', texto: 'Poco nublado' };
+    if (n < 65) return { icono: noche ? '☁️' : '⛅', texto: 'Parcialmente nublado' };
+    if (n < 90) return { icono: '☁️', texto: 'Nublado' };
+    return { icono: '☁️', texto: 'Cielo cubierto' };
+  }
+
+  function panelAhora(a, fila) {
+    var seccion = document.getElementById('ahora');
+    if (!fila) { seccion.hidden = true; return; }
+    seccion.hidden = false;
+    var noche = esDeNoche(a);
+    var c = cielo(fila, noche);
+    document.getElementById('ahora-icono').textContent = c.icono;
+    document.getElementById('ahora-temp').textContent = Math.round(fila.t) + '°';
+    document.getElementById('ahora-sens').textContent = fila.s === null ? '' : 'sensación ' + Math.round(fila.s) + '°';
+    document.getElementById('ahora-cielo').textContent = c.texto;
+
+    var uvValor = document.getElementById('uv-valor'), uvChip = document.getElementById('uv-chip');
+    var uvDetalle = document.getElementById('uv-detalle');
+    if (fila.u === null) {
+      uvValor.textContent = '—'; uvChip.hidden = true; uvDetalle.textContent = 'Sin datos de UV';
+    } else {
+      var u = Math.round(fila.u), cu = catUV(fila.u);
+      uvValor.textContent = u;
+      uvChip.hidden = false; uvChip.className = 'chip c' + cu; uvChip.textContent = UV_NOMBRES[cu];
+      var hoyFilas = datos.filter(function (d) { return d.f === a.f; });
+      var pico = extremo(hoyFilas, function (d) { return d.u; }, true);
+      if (noche && u === 0) uvDetalle.textContent = 'De noche no hay radiación UV.';
+      else if (pico) uvDetalle.textContent = 'Máximo de hoy: ' + Math.round(pico.v) + ' a las ' + dos(pico.d.h) + ':00';
+      else uvDetalle.textContent = '';
+    }
+
+    var vValor = document.getElementById('viento-valor'), vChip = document.getElementById('viento-chip');
+    var vDetalle = document.getElementById('viento-detalle');
+    if (fila.v === null) {
+      vValor.textContent = '—'; vChip.hidden = true; vDetalle.textContent = 'Sin datos de viento';
+    } else {
+      var cv = catViento(fila.v);
+      vValor.innerHTML = Math.round(fila.v) + ' <small>km/h</small>';
+      vChip.hidden = false; vChip.className = 'chip w' + cv; vChip.textContent = VIENTO_NOMBRES[cv];
+      var detalle = fila.d === null ? '' : 'Del ' + punto(fila.d);
+      if (fila.r !== null) detalle += (detalle ? ' · ' : '') + 'ráfagas de ' + Math.round(fila.r) + ' km/h';
+      vDetalle.textContent = detalle;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recomendaciones rápidas para las próximas 24 horas
+  // ---------------------------------------------------------------------------
+  function recomendaciones(a, fila) {
+    var seccion = document.getElementById('recomendaciones');
+    var lista = document.getElementById('recomendaciones-lista');
+    var ventana = ventanaDe(a);
+    if (!ventana.length) { seccion.hidden = true; return; }
+    var hoy = a.f, msgs = [], k;
+
+    // Lluvia: se considera "lluvia" cuando 3 de cada 5 modelos (60%) o más la prevén
+    var lluvia = rachas(ventana, function (d) { return d.p >= 60; });
+    if (lluvia.length) {
+      var partes = [];
+      for (k = 0; k < lluvia.length && k < 2; k++) {
+        var r = lluvia[k], r1 = ventana[r.i], r2 = ventana[r.j];
+        partes.push(r.i === 0 ? 'ahora (hasta las ' + hastaLas(r2) + ')'
+                              : parte(r1.f, r1.h, hoy) + ' (de ' + dos(r1.h) + ':00 a ' + hastaLas(r2) + ')');
+      }
+      msgs.push(['☔', 'Llevá paraguas: se espera lluvia ' + partes.join(', y otra vez ') + '.']);
+    } else {
+      var posible = null;
+      for (k = 0; k < ventana.length; k++) { if (ventana[k].p >= 40) { posible = ventana[k]; break; } }
+      if (posible) msgs.push(['🌦️', 'Hay chances de lluvia ' + parte(posible.f, posible.h, hoy) + ': por las dudas, llevá paraguas.']);
+    }
+    var fuerte = extremo(ventana, function (d) { return d.mm; }, true);
+    if (fuerte && fuerte.v >= 4 && fuerte.d.p >= 40) {
+      msgs.push(['⚠️', 'Podría llover fuerte ' + parte(fuerte.d.f, fuerte.d.h, hoy) +
+                 ' (unos ' + Math.round(fuerte.v) + ' mm en una hora). Manejá con cuidado y revisá las alertas del SMN.']);
+    }
+
+    // Calor y frío
+    var calor = extremo(ventana, function (d) { return d.s !== null ? d.s : d.t; }, true);
+    if (calor && calor.v >= 38) {
+      msgs.push(['🥵', 'Calor extremo ' + parte(calor.d.f, calor.d.h, hoy) + ': sensación de hasta ' +
+                 Math.round(calor.v) + '°. Tomá agua seguido y evitá el sol de las horas centrales.']);
+    } else if (calor && calor.v >= 32) {
+      msgs.push(['🔥', 'Mucho calor ' + parte(calor.d.f, calor.d.h, hoy) + ': sensación de hasta ' +
+                 Math.round(calor.v) + '°. Tomá agua y buscá la sombra.']);
+    }
+    var frio = extremo(ventana, function (d) { return d.t; }, false);
+    var tAhora = fila ? fila.t : ventana[0].t;
+    if (frio && frio.v <= 2) {
+      msgs.push(['🥶', 'Posible helada ' + parte(frio.d.f, frio.d.h, hoy) + ' (' + Math.round(frio.v) +
+                 '°): abrigate bien y protegé las plantas.']);
+    } else if (frio && frio.v <= 8) {
+      msgs.push(['🧥', 'Hace frío ' + parte(frio.d.f, frio.d.h, hoy) + ' (' + Math.round(frio.v) + '°): abrigate bien.']);
+    } else if (frio && frio.v <= 15 && tAhora - frio.v >= 7) {
+      msgs.push(['🧥', 'Va a refrescar ' + parte(frio.d.f, frio.d.h, hoy) + ' (bajará a ' + Math.round(frio.v) +
+                 '°): llevá una campera.']);
+    }
+
+    // Viento
+    var rafaga = extremo(ventana, function (d) { return d.r; }, true);
+    var rapido = extremo(ventana, function (d) { return d.v; }, true);
+    if (rafaga && rafaga.v >= 70) {
+      msgs.push(['🌪️', 'Ráfagas muy fuertes ' + parte(rafaga.d.f, rafaga.d.h, hoy) + ' (hasta ' + Math.round(rafaga.v) +
+                 ' km/h): asegurá objetos sueltos, evitá estar bajo árboles y revisá las alertas del SMN.']);
+    } else if ((rafaga && rafaga.v >= 50) || (rapido && rapido.v >= 39)) {
+      var mayor = rapido && rapido.v >= 39 ? rapido : rafaga;
+      msgs.push(['💨', 'Viento fuerte ' + parte(mayor.d.f, mayor.d.h, hoy) +
+                 (rapido ? ' (hasta ' + Math.round(rapido.v) + ' km/h' + (rafaga ? ', ráfagas de ' + Math.round(rafaga.v) : '') + ')' : '') +
+                 ': cuidado con objetos sueltos y al manejar.']);
+    }
+
+    // Radiación UV
+    var uv3 = rachas(ventana, function (d) { return d.u !== null && Math.round(d.u) >= 3; });
+    if (uv3.length) {
+      var t3 = uv3[0], tramo = ventana.slice(t3.i, t3.j + 1);
+      var pico = extremo(tramo, function (d) { return d.u; }, true);
+      var p = Math.round(pico.v), d1 = ventana[t3.i], d2 = ventana[t3.j];
+      var dia = d1.f === hoy ? '' : (d1.f === sumarDias(hoy, 1) ? 'mañana ' : 'el ' + diaSemana(d1.f) + ' ');
+      var cuando = t3.i === 0 ? 'hasta las ' + hastaLas(d2) : dia + 'entre las ' + dos(d1.h) + ':00 y las ' + hastaLas(d2);
+      if (p >= 6) {
+        var uv6 = rachas(ventana, function (d) { return d.u !== null && Math.round(d.u) >= 6; })[0];
+        var e1 = ventana[uv6.i], e2 = ventana[uv6.j];
+        var dia6 = e1.f === hoy ? '' : (e1.f === sumarDias(hoy, 1) ? 'mañana ' : 'el ' + diaSemana(e1.f) + ' ');
+        var cuando6 = uv6.i === 0 ? 'hasta las ' + hastaLas(e2) : dia6 + 'entre las ' + dos(e1.h) + ':00 y las ' + hastaLas(e2);
+        if (p >= 8) {
+          msgs.push(['🕶️', 'UV ' + (p >= 11 ? 'extremo' : 'muy alto') + ' (hasta ' + p + '): evitá el sol directo ' + cuando6 +
+                     '. Usá protector solar, sombrero y lentes.']);
+        } else {
+          msgs.push(['🧴', 'UV alto (hasta ' + p + '): usá protector solar, gorra y lentes ' + cuando6 + '.']);
+        }
+      } else {
+        msgs.push(['🧴', 'UV moderado (hasta ' + p + '): usá protector solar si vas a estar mucho al aire libre ' + cuando + '.']);
+      }
+    }
+
+    if (!msgs.length) msgs.push(['👍', 'No hay nada especial para tener en cuenta por ahora: el clima viene tranquilo.']);
+    var html = '';
+    for (k = 0; k < msgs.length && k < 6; k++) {
+      html += '<li><span class="reco-ico" aria-hidden="true">' + msgs[k][0] + '</span><span>' + msgs[k][1] + '</span></li>';
+    }
+    lista.innerHTML = html;
+    seccion.hidden = false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Próximas 24 horas, empezando por la hora que está transcurriendo
+  // ---------------------------------------------------------------------------
+  var contenedor = document.getElementById('horas-filas');
+  var subtitulo = document.getElementById('horas-sub');
+
+  function dibujarTabla(a) {
     if (!contenedor) return;
-    var ahora = new Date(Date.now() - 3 * 3600 * 1000);
-    var hoy = fechaTexto(ahora);
-    var hora = ahora.getUTCHours();
-
-    // Aviso si los datos son de un día anterior
-    avisoViejo.hidden = principal.getAttribute('data-fecha') === hoy;
-
-    var clave = hoy + 'T' + hora;
-    if (clave === ultimaClave) return;   // la hora no cambió: no hay nada que redibujar
-    ultimaClave = clave;
-
-    var ventana = datos.filter(function (d) {
-      return d.f > hoy || (d.f === hoy && d.h >= hora);
-    }).slice(0, 24);
-
+    var ventana = ventanaDe(a);
     if (!ventana.length) {
       contenedor.innerHTML = '<p class="chico">No hay datos para las próximas horas. ' +
                              'Conectate a internet y volvé a abrir la app.</p>';
       subtitulo.textContent = '';
       return;
     }
-
-    var html = '';
-    var anterior = null;
+    var html = '', anterior = null;
     for (var i = 0; i < ventana.length; i++) {
       var d = ventana[i];
       if (anterior !== null && d.f !== anterior) {
-        html += '<div class="fila-dia">' + nombreDia(d.f, hoy) + ' · ' + fechaLarga(d.f) + '</div>';
+        html += '<div class="fila-dia">' + nombreDia(d.f, a.f) + ' · ' + fechaLarga(d.f) + '</div>';
       }
       anterior = d.f;
       html += '<div class="fila' + (i === 0 ? ' ahora' : '') + '" data-hora="' + d.h + '">' +
@@ -889,16 +1310,33 @@ PLANTILLA = """<!DOCTYPE html>
               '</div>';
     }
     contenedor.innerHTML = html;
-    var primero = ventana[0];
-    var ultimo = ventana[ventana.length - 1];
-    subtitulo.textContent = 'Desde las ' + dos(primero.h) + ':00 ' + relativo(primero.f, hoy) +
-                            ' hasta las ' + dos(ultimo.h) + ':00 ' + relativo(ultimo.f, hoy);
+    var primero = ventana[0], ultimo = ventana[ventana.length - 1];
+    subtitulo.textContent = 'Desde las ' + dos(primero.h) + ':00 ' + relativo(primero.f, a.f) +
+                            ' hasta las ' + dos(ultimo.h) + ':00 ' + relativo(ultimo.f, a.f);
   }
 
-  dibujar();
-  setInterval(dibujar, 60000);   // se actualiza solo cuando cambia la hora
+  // ---------------------------------------------------------------------------
+  // Actualización: el fondo y la hora cada minuto; el resto cuando cambia la hora
+  // ---------------------------------------------------------------------------
+  var ultimaClave = '';
+  function actualizar() {
+    var a = ahoraArgentina();
+    var fila = buscar(a.f, a.h);
+    avisoViejo.hidden = principal.getAttribute('data-fecha') === a.f;
+    aplicarTema(a, fila);
+    document.getElementById('ahora-sub').textContent = 'Hora actual: ' + dos(a.h) + ':' + dos(a.m);
+
+    var clave = a.f + 'T' + a.h;
+    if (clave === ultimaClave) return;   // la hora no cambió: no hay nada más que redibujar
+    ultimaClave = clave;
+    dibujarTabla(a);
+    panelAhora(a, fila);
+    recomendaciones(a, fila);
+  }
+  actualizar();
+  setInterval(actualizar, 60000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) dibujar();   // al volver a la app desde segundo plano
+    if (!document.hidden) actualizar();   // al volver a la app desde segundo plano
   });
 })();
 </script>
@@ -931,7 +1369,7 @@ PLANTILLA = """<!DOCTYPE html>
 
 
 def generar_html(dias, horas, sol, fecha_hoy, usados, ahora, ahora_dt):
-    # Sección "Hoy": resumen del día + hora por hora
+    # Sección "Hoy": resumen del día + próximas 24 horas
     resumen = ""
     for d in dias:
         if d["fecha"] == fecha_hoy:
@@ -950,6 +1388,7 @@ def generar_html(dias, horas, sol, fecha_hoy, usados, ahora, ahora_dt):
             .replace("{{SEMANA}}", semana_html(dias, fecha_hoy, len(usados)))
             .replace("{{SOL}}", sol_html(sol))
             .replace("{{DATOS_HORAS}}", horas_json(horas))
+            .replace("{{DATOS_SOL}}", sol_json(sol))
             .replace("{{CREDITOS}}", creditos))
     with open(ARCHIVO_HTML, "w", encoding="utf-8") as f:
         f.write(html)
@@ -982,11 +1421,15 @@ def main():
 
     # Resumen diario en pantalla
     print(f"\nPromedio de {len(usados)} modelos: {', '.join(usados)}\n")
-    print(f"{'Fecha':<12}{'Máx °C':>8}{'Mín °C':>8}{'Lluvia mm':>11}{'Prob.':>7}   Modelos")
-    print("-" * 59)
+    print(f"{'Fecha':<12}{'Máx °C':>8}{'Mín °C':>8}{'Lluvia mm':>11}{'Prob.':>7}"
+          f"{'UV máx':>8}{'Viento':>8}   Modelos")
+    print("-" * 75)
     for d in dias:
+        uv = "-" if d["uv_max"] is None else num(d["uv_max"])
+        viento = "-" if d["viento_max"] is None else num(d["viento_max"])
         print(f"{d['fecha']:<12}{num(d['tmax'], 1):>8}{num(d['tmin'], 1):>8}"
-              f"{num(d['lluvia'], 1):>11}{str(d['prob']) + '%':>7}   {d['modelos_total']}")
+              f"{num(d['lluvia'], 1):>11}{str(d['prob']) + '%':>7}{uv:>8}{viento:>8}   {d['modelos_total']}")
+    print("(Viento: máximo del día en km/h)")
 
     print(f"\nHoy: amanecer {sol[0]['amanecer']} · atardecer {sol[0]['atardecer']} "
           f"(el día dura {sol[0]['duracion']})")
@@ -995,13 +1438,16 @@ def main():
     ventana = ventana_horas(horas, ahora_dt)
     if ventana:
         print(f"\nPróximas 24 horas (desde las {ahora_dt.hour:02d}:00):\n")
-        print(f"{'Día y hora':<13}{'Temp °C':>9}{'Sens. °C':>10}{'Prob. lluvia':>14}{'Lluvia mm':>11}")
-        print("-" * 57)
+        print(f"{'Día y hora':<13}{'Temp °C':>9}{'Sens. °C':>10}{'Prob. lluvia':>14}{'Lluvia mm':>11}"
+              f"{'UV':>5}{'Viento':>8}")
+        print("-" * 70)
         for h in ventana:
             sens = "-" if h["sens"] is None else num(h["sens"], 1)
+            uv = "-" if h["uv"] is None else num(h["uv"])
+            viento = "-" if h["viento"] is None else num(h["viento"])
             dia_hora = f"{h['fecha'][8:10]}/{h['fecha'][5:7]} {h['hora']:02d}:00"
             print(f"{dia_hora:<13}{num(h['temp'], 1):>9}{sens:>10}{str(h['prob']) + '%':>14}"
-                  f"{num(h['lluvia_mm'], 1):>11}")
+                  f"{num(h['lluvia_mm'], 1):>11}{uv:>5}{viento:>8}")
     else:
         print("\nNo hubo datos por hora para las próximas horas.")
 
