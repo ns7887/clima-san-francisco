@@ -14,6 +14,8 @@
     --fondo: #f3f6fa; --tarjeta: #ffffff; --texto: #1b2733; --suave: #5b6b7a;
     --acento: #1f6feb; --aviso-fondo: #fff4d6; --aviso-texto: #6b4b00; --borde: #dde4ec;
     --barra-fondo: #e3eaf2; --ahora: #e8f1ff; --menu-ancho: 280px;
+    /* Colores del cielo: el JavaScript los cambia según la hora y el clima */
+    --cielo-a: #1757b5; --cielo-b: #7cc0fa; --texto-cielo: #ffffff;
     color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
@@ -24,11 +26,17 @@
     }
   }
   * { box-sizing: border-box; }
+  html { background: var(--cielo-b); }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         background: var(--fondo); color: var(--texto); line-height: 1.4; }
+         color: var(--texto); line-height: 1.4; position: relative; }
+  /* Fondo de cielo: un degradé fijo detrás de todo el contenido */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1;
+                 background: linear-gradient(180deg, var(--cielo-a), var(--cielo-b)); }
   main { max-width: 640px; margin: 0 auto; padding: 16px 16px 40px; }
   h1 { font-size: 1.4rem; margin: 8px 0 4px; }
-  .sub { color: var(--suave); margin: 0 0 16px; font-size: .95rem; }
+  .sub { margin: 0 0 16px; font-size: .95rem; }
+  h1, .sub, .titulo-vista { color: var(--texto-cielo); text-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+  .titulo-vista { font-size: 1.1rem; margin: 0 0 10px; }
 
   /* Barra superior y menú lateral */
   .barra-sup { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px;
@@ -73,9 +81,39 @@
   .lluvia { margin: 0; }
   .chico { color: var(--suave); font-size: .85rem; }
   .detalle { margin: 8px 0 0; }
+  .uvv { margin: 8px 0 6px; font-size: .92rem; line-height: 1.7; }
   .aviso { margin: 12px 0 0; padding: 8px 12px; border-radius: 10px;
            background: var(--aviso-fondo); color: var(--aviso-texto); font-size: .9rem; }
+  #aviso-viejo { margin: 0 0 14px; }
   .prob-fila { display: flex; justify-content: space-between; margin: 10px 0 6px; }
+
+  /* Etiquetas de color (UV y viento) */
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: .78rem;
+          font-weight: 700; color: #1b2733; text-align: center; }
+  .c0, .w0 { background: #7bd88f; }
+  .c1 { background: #ffe066; }
+  .c2 { background: #ffb347; }
+  .c3 { background: #ff7b6b; }
+  .c4 { background: #c792ea; }
+  .w1 { background: #c4e86a; }
+  .w2 { background: #ffe066; }
+  .w3 { background: #ffb347; }
+  .w4 { background: #ff7b6b; }
+
+  /* Recomendaciones y panel "Ahora" */
+  .reco { list-style: none; margin: 10px 0 0; padding: 0; }
+  .reco li { display: flex; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--borde); }
+  .reco li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .reco-ico { font-size: 1.3rem; line-height: 1.35; }
+  .ahora-cab { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .ahora-icono { font-size: 2.6rem; line-height: 1; }
+  .ahora-cab p { margin: 2px 0 0; }
+  .indicadores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .ind { display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+         border: 1px solid var(--borde); border-radius: 12px; padding: 10px; background: var(--fondo); }
+  .ind-etq { color: var(--suave); font-size: .78rem; font-weight: 600; }
+  .ind-valor { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+  .ind-valor small { font-size: .85rem; font-weight: 600; }
 
   /* Hora por hora */
   .fila { display: grid; grid-template-columns: 3.2rem 2.6rem 2.6rem 1fr 2.6rem 3.6rem;
@@ -113,9 +151,11 @@
     .fila { grid-template-columns: 3rem 2.4rem 2.4rem 1fr 2.4rem; font-size: .9rem; }
     .fila .mm { display: none; }
   }
-  .pie { color: var(--suave); font-size: .82rem; margin-top: 24px; }
+  .pie { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 16px;
+         padding: 16px; color: var(--suave); font-size: .82rem; margin-top: 24px; }
   .pie a { color: var(--acento); }
   .pie p { margin: 0 0 10px; }
+  .pie p:last-child { margin-bottom: 0; }
 </style>
 </head>
 <body>
@@ -132,35 +172,66 @@
 </nav>
 <main data-fecha="2026-12-18">
   <h1>Clima en San Francisco, Córdoba</h1>
-  <p class="sub">Promedio de 5 modelos meteorológicos · Actualizado 2026-12-18 06:38</p>
+  <p class="sub">Promedio de 5 modelos meteorológicos · Actualizado 2026-12-18 18:42</p>
   <p class="aviso" id="aviso-viejo" hidden>⚠️ Estos datos son de un día anterior.
      Conectate a internet y volvé a abrir la app para ver el pronóstico de hoy.</p>
   <button id="instalar" class="instalar" hidden>📲 Instalar la app en tu celular</button>
 
   <div id="vista-hoy" class="vista activa">
+    <section class="tarjeta" id="recomendaciones" hidden>
+      <h2>Recomendaciones</h2>
+      <p class="fecha">Para las próximas 24 horas</p>
+      <ul class="reco" id="recomendaciones-lista"></ul>
+    </section>
+    <section class="tarjeta" id="ahora" hidden>
+      <h2>Ahora</h2>
+      <p class="fecha" id="ahora-sub"></p>
+      <div class="ahora-cab">
+        <div class="ahora-icono" id="ahora-icono" aria-hidden="true"></div>
+        <div>
+          <span class="max" id="ahora-temp"></span><span class="min" id="ahora-sens"></span>
+          <p class="chico" id="ahora-cielo"></p>
+        </div>
+      </div>
+      <div class="indicadores">
+        <div class="ind">
+          <span class="ind-etq">Índice UV</span>
+          <span class="ind-valor" id="uv-valor"></span>
+          <span class="chip" id="uv-chip"></span>
+          <span class="chico" id="uv-detalle"></span>
+        </div>
+        <div class="ind">
+          <span class="ind-etq">Viento</span>
+          <span class="ind-valor" id="viento-valor"></span>
+          <span class="chip" id="viento-chip"></span>
+          <span class="chico" id="viento-detalle"></span>
+        </div>
+      </div>
+    </section>
     
     <article class="tarjeta">
       <div class="cabecera">
-        <div><h2>Hoy</h2><p class="fecha">18 de diciembre</p></div>
+        <div><h2>Resumen de hoy</h2><p class="fecha">18 de diciembre</p></div>
         <div class="icono" aria-hidden="true">🌧️</div>
       </div>
-      <p class="temps"><span class="max">26°</span>
-         <span class="min">mín 20°</span></p>
-      <p class="sens">Sensación térmica: máx 29° · mín 23°</p>
+      <p class="temps"><span class="max">27°</span>
+         <span class="min">mín 21°</span></p>
+      <p class="sens">Sensación térmica: máx 30° · mín 22°</p>
       <p class="sens">🌅 Amanecer 05:58 · 🌇 Atardecer 20:10</p>
-      <p class="rango">Máxima entre 26° y 27° según el modelo</p>
-      <p class="lluvia">Lluvia prevista: <strong>25,8 mm</strong><br><span class="chico">5 de 5 modelos prevén lluvia (según el modelo, entre 9,3 y 45,3 mm)</span></p>
+      <p class="uvv">UV máx <strong>2</strong> <span class="chip c0">Bajo</span><br>Viento hasta <strong>19 km/h</strong> (ráfagas 32) <span class="chip w1">Brisa suave</span></p>
+      <p class="rango">Máxima entre 26° y 28° según el modelo</p>
+      <p class="lluvia">Lluvia prevista: <strong>23,8 mm</strong><br><span class="chico">5 de 5 modelos prevén lluvia (según el modelo, entre 10,3 y 47,2 mm)</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
     <section class="tarjeta" id="horas">
       <h2>Próximas 24 horas</h2>
-      <p class="fecha" id="horas-sub">Desde las 06:00 de hoy hasta las 05:00 de mañana</p>
+      <p class="fecha" id="horas-sub">Desde las 18:00 de hoy hasta las 17:00 de mañana</p>
       <div class="fila encabezado">
         <span class="h">Hora</span><span class="t">Temp.</span><span class="s">Sens.</span>
         <span class="barra-titulo">Prob. de lluvia</span>
         <span class="p"></span><span class="mm">Lluvia</span>
       </div>
-      <div id="horas-filas"><div class="fila" data-hora="6"><span class="h">06:00</span><span class="t">22°</span><span class="s">24°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">2,1 mm</span></div><div class="fila" data-hora="7"><span class="h">07:00</span><span class="t">22°</span><span class="s">25°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">1,9 mm</span></div><div class="fila" data-hora="8"><span class="h">08:00</span><span class="t">22°</span><span class="s">24°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">2,3 mm</span></div><div class="fila" data-hora="9"><span class="h">09:00</span><span class="t">23°</span><span class="s">25°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">2,4 mm</span></div><div class="fila" data-hora="10"><span class="h">10:00</span><span class="t">23°</span><span class="s">26°</span><span class="barra"><i style="width:100%"></i></span><span class="p">100%</span><span class="mm">1,9 mm</span></div><div class="fila" data-hora="11"><span class="h">11:00</span><span class="t">23°</span><span class="s">26°</span><span class="barra"><i style="width:100%"></i></span><span class="p">100%</span><span class="mm">2,9 mm</span></div><div class="fila" data-hora="12"><span class="h">12:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:80%"></i></span><span class="p">80%</span><span class="mm">0,5 mm</span></div><div class="fila" data-hora="13"><span class="h">13:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:100%"></i></span><span class="p">100%</span><span class="mm">1,2 mm</span></div><div class="fila" data-hora="14"><span class="h">14:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:80%"></i></span><span class="p">80%</span><span class="mm">1,5 mm</span></div><div class="fila" data-hora="15"><span class="h">15:00</span><span class="t">24°</span><span class="s">28°</span><span class="barra"><i style="width:80%"></i></span><span class="p">80%</span><span class="mm">0,5 mm</span></div><div class="fila" data-hora="16"><span class="h">16:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:80%"></i></span><span class="p">80%</span><span class="mm">1,6 mm</span></div><div class="fila" data-hora="17"><span class="h">17:00</span><span class="t">24°</span><span class="s">26°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">1,5 mm</span></div><div class="fila" data-hora="18"><span class="h">18:00</span><span class="t">23°</span><span class="s">26°</span><span class="barra"><i style="width:80%"></i></span><span class="p">80%</span><span class="mm">0,9 mm</span></div><div class="fila" data-hora="19"><span class="h">19:00</span><span class="t">23°</span><span class="s">25°</span><span class="barra"><i style="width:40%"></i></span><span class="p">40%</span><span class="mm">0,1 mm</span></div><div class="fila" data-hora="20"><span class="h">20:00</span><span class="t">22°</span><span class="s">25°</span><span class="barra"><i style="width:40%"></i></span><span class="p">40%</span><span class="mm">0,3 mm</span></div><div class="fila" data-hora="21"><span class="h">21:00</span><span class="t">22°</span><span class="s">25°</span><span class="barra"><i style="width:40%"></i></span><span class="p">40%</span><span class="mm">0,2 mm</span></div><div class="fila" data-hora="22"><span class="h">22:00</span><span class="t">21°</span><span class="s">24°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="23"><span class="h">23:00</span><span class="t">21°</span><span class="s">24°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila-dia">Mañana · 19 de diciembre</div><div class="fila" data-hora="0"><span class="h">00:00</span><span class="t">21°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="1"><span class="h">01:00</span><span class="t">21°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="2"><span class="h">02:00</span><span class="t">20°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="3"><span class="h">03:00</span><span class="t">20°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="4"><span class="h">04:00</span><span class="t">20°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="5"><span class="h">05:00</span><span class="t">20°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div></div>
+      <div id="horas-filas"><div class="fila" data-hora="18"><span class="h">18:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:60%"></i></span><span class="p">60%</span><span class="mm">0,3 mm</span></div><div class="fila" data-hora="19"><span class="h">19:00</span><span class="t">23°</span><span class="s">27°</span><span class="barra"><i style="width:40%"></i></span><span class="p">40%</span><span class="mm">0,1 mm</span></div><div class="fila" data-hora="20"><span class="h">20:00</span><span class="t">23°</span><span class="s">25°</span><span class="barra"><i style="width:40%"></i></span><span class="p">40%</span><span class="mm">0,2 mm</span></div><div class="fila" data-hora="21"><span class="h">21:00</span><span class="t">22°</span><span class="s">25°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="22"><span class="h">22:00</span><span class="t">21°</span><span class="s">24°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="23"><span class="h">23:00</span><span class="t">21°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila-dia">Mañana · 19 de diciembre</div><div class="fila" data-hora="0"><span class="h">00:00</span><span class="t">21°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="1"><span class="h">01:00</span><span class="t">21°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="2"><span class="h">02:00</span><span class="t">20°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="3"><span class="h">03:00</span><span class="t">20°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="4"><span class="h">04:00</span><span class="t">20°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="5"><span class="h">05:00</span><span class="t">20°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="6"><span class="h">06:00</span><span class="t">20°</span><span class="s">22°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="7"><span class="h">07:00</span><span class="t">20°</span><span class="s">23°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="8"><span class="h">08:00</span><span class="t">22°</span><span class="s">25°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="9"><span class="h">09:00</span><span class="t">24°</span><span class="s">27°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="10"><span class="h">10:00</span><span class="t">26°</span><span class="s">29°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="11"><span class="h">11:00</span><span class="t">28°</span><span class="s">32°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="12"><span class="h">12:00</span><span class="t">29°</span><span class="s">33°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="13"><span class="h">13:00</span><span class="t">30°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="14"><span class="h">14:00</span><span class="t">31°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="15"><span class="h">15:00</span><span class="t">31°</span><span class="s">34°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="16"><span class="h">16:00</span><span class="t">31°</span><span class="s">33°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div><div class="fila" data-hora="17"><span class="h">17:00</span><span class="t">31°</span><span class="s">32°</span><span class="barra"><i style="width:0%"></i></span><span class="p">0%</span><span class="mm">0,0 mm</span></div></div>
     </section>
   </div>
 
@@ -172,11 +243,12 @@
         <div><h2>Mañana</h2><p class="fecha">19 de diciembre</p></div>
         <div class="icono" aria-hidden="true">☀️</div>
       </div>
-      <p class="temps"><span class="max">30°</span>
+      <p class="temps"><span class="max">31°</span>
          <span class="min">mín 20°</span></p>
-      <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>40%</strong></div>
-      <div class="barra"><i style="width:40%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 0,6 mm</p>
+      <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>0%</strong></div>
+      <div class="barra"><i style="width:0%"></i></div>
+      <p class="chico detalle">Sin lluvia esperada</p>
+      <p class="uvv">UV máx <strong>9</strong> <span class="chip c3">Muy alto</span><br>Viento hasta <strong>18 km/h</strong> (ráfagas 33) <span class="chip w1">Brisa suave</span></p>
       
     </article>
 
@@ -185,24 +257,26 @@
         <div><h2>Domingo</h2><p class="fecha">20 de diciembre</p></div>
         <div class="icono" aria-hidden="true">🌦️</div>
       </div>
-      <p class="temps"><span class="max">33°</span>
+      <p class="temps"><span class="max">32°</span>
          <span class="min">mín 21°</span></p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>40%</strong></div>
       <div class="barra"><i style="width:40%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 5,7 mm</p>
-      <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
+      <p class="chico detalle">Lluvia esperada: 3,3 mm</p>
+      <p class="uvv">UV máx <strong>9</strong> <span class="chip c3">Muy alto</span><br>Viento hasta <strong>17 km/h</strong> (ráfagas 29) <span class="chip w1">Brisa suave</span></p>
+      
     </article>
 
     <article class="tarjeta">
       <div class="cabecera">
         <div><h2>Lunes</h2><p class="fecha">21 de diciembre</p></div>
-        <div class="icono" aria-hidden="true">🌦️</div>
+        <div class="icono" aria-hidden="true">🌧️</div>
       </div>
-      <p class="temps"><span class="max">33°</span>
-         <span class="min">mín 24°</span></p>
-      <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>80%</strong></div>
-      <div class="barra"><i style="width:80%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 4,1 mm</p>
+      <p class="temps"><span class="max">35°</span>
+         <span class="min">mín 23°</span></p>
+      <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>100%</strong></div>
+      <div class="barra"><i style="width:100%"></i></div>
+      <p class="chico detalle">Lluvia esperada: 10,8 mm</p>
+      <p class="uvv">UV máx <strong>8</strong> <span class="chip c3">Muy alto</span><br>Viento hasta <strong>24 km/h</strong> (ráfagas 41) <span class="chip w1">Brisa suave</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
 
@@ -211,11 +285,12 @@
         <div><h2>Martes</h2><p class="fecha">22 de diciembre</p></div>
         <div class="icono" aria-hidden="true">🌧️</div>
       </div>
-      <p class="temps"><span class="max">29°</span>
-         <span class="min">mín 23°</span></p>
+      <p class="temps"><span class="max">28°</span>
+         <span class="min">mín 22°</span></p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>100%</strong></div>
       <div class="barra"><i style="width:100%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 37,5 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="chico detalle">Lluvia esperada: 24,2 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="uvv">UV máx <strong>3</strong> <span class="chip c1">Moderado</span><br>Viento hasta <strong>21 km/h</strong> (ráfagas 40) <span class="chip w1">Brisa suave</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
 
@@ -228,7 +303,8 @@
          <span class="min">mín 23°</span></p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>75%</strong></div>
       <div class="barra"><i style="width:75%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 14,9 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="chico detalle">Lluvia esperada: 18,2 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="uvv">UV máx <strong>5</strong> <span class="chip c1">Moderado</span><br>Viento hasta <strong>20 km/h</strong> (ráfagas 33) <span class="chip w1">Brisa suave</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
 
@@ -237,11 +313,12 @@
         <div><h2>Jueves</h2><p class="fecha">24 de diciembre</p></div>
         <div class="icono" aria-hidden="true">🌧️</div>
       </div>
-      <p class="temps"><span class="max">31°</span>
+      <p class="temps"><span class="max">28°</span>
          <span class="min">mín 22°</span></p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>100%</strong></div>
       <div class="barra"><i style="width:100%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 24,0 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="chico detalle">Lluvia esperada: 28,4 mm · basado en 4 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="uvv">UV máx <strong>8</strong> <span class="chip c3">Muy alto</span><br>Viento hasta <strong>23 km/h</strong> (ráfagas 40) <span class="chip w1">Brisa suave</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
 
@@ -250,11 +327,12 @@
         <div><h2>Viernes</h2><p class="fecha">25 de diciembre</p></div>
         <div class="icono" aria-hidden="true">🌧️</div>
       </div>
-      <p class="temps"><span class="max">27°</span>
+      <p class="temps"><span class="max">26°</span>
          <span class="min">mín 20°</span></p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>100%</strong></div>
       <div class="barra"><i style="width:100%"></i></div>
-      <p class="chico detalle">Lluvia esperada: 23,9 mm · basado en 3 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="chico detalle">Lluvia esperada: 21,7 mm · basado en 3 de 5 modelos (los demás no llegan a este día)</p>
+      <p class="uvv">UV máx <strong>3</strong> <span class="chip c1">Moderado</span><br>Viento hasta <strong>21 km/h</strong> (ráfagas 36) <span class="chip w1">Brisa suave</span></p>
       <p class="aviso">⚠️ Los modelos discrepan bastante este día: tomá el pronóstico con cautela.</p>
     </article>
   </div>
@@ -299,6 +377,18 @@
     <p><strong>Sensación térmica:</strong> cómo se siente la temperatura teniendo en cuenta
        humedad, viento y sol, según el cálculo de Open-Meteo. Es un promedio de los
        modelos, igual que la temperatura.</p>
+    <p><strong>Índice UV:</strong> lo publica un solo modelo (el GFS de NOAA), porque los demás
+       servicios meteorológicos no lo incluyen en sus datos abiertos. Tiene en cuenta la
+       nubosidad prevista. Las categorías son las de la Organización Mundial de la Salud:
+       bajo (0-2), moderado (3-5), alto (6-7), muy alto (8-10) y extremo (11 o más).</p>
+    <p><strong>Viento:</strong> velocidad a 10 metros de altura y dirección de la que sopla.
+       Las categorías siguen la escala de Beaufort: calmo (menos de 12 km/h), brisa suave
+       (12-28), brisa fresca (29-38), viento fuerte (39-61) y viento muy fuerte (62 o más).
+       Las ráfagas son picos más cortos que el viento medio.</p>
+    <p><strong>Recomendaciones:</strong> son sugerencias generales y automáticas según el
+       pronóstico de las próximas 24 horas. No reemplazan las alertas oficiales.</p>
+    <p><strong>Fondo:</strong> cambia según la hora del día (amanecer y atardecer reales de
+       la ciudad) y el clima del momento.</p>
     <p><strong>Amanecer y atardecer:</strong> se calculan astronómicamente para las coordenadas
        de la ciudad, en hora de Argentina. Pueden variar unos segundos según el relieve.</p>
     <p><strong>Alertas oficiales:</strong> ante tormentas fuertes, granizo o vientos,
@@ -308,31 +398,34 @@
        (licencia CC BY 4.0).</p>
   </footer>
 </main>
-<script type="application/json" id="datos-horas">[{"f":"2026-12-18","h":0,"t":26.1,"s":27.9,"p":0,"mm":0.0},{"f":"2026-12-18","h":1,"t":25.1,"s":26.6,"p":40,"mm":0.7},{"f":"2026-12-18","h":2,"t":24.3,"s":25.8,"p":40,"mm":0.1},{"f":"2026-12-18","h":3,"t":23.8,"s":25.1,"p":20,"mm":0.08},{"f":"2026-12-18","h":4,"t":23.0,"s":24.7,"p":40,"mm":1.73},{"f":"2026-12-18","h":5,"t":22.4,"s":24.4,"p":40,"mm":1.59},{"f":"2026-12-18","h":6,"t":22.1,"s":24.3,"p":60,"mm":2.05},{"f":"2026-12-18","h":7,"t":22.1,"s":24.6,"p":60,"mm":1.88},{"f":"2026-12-18","h":8,"t":22.3,"s":24.5,"p":60,"mm":2.3},{"f":"2026-12-18","h":9,"t":22.7,"s":25.2,"p":60,"mm":2.36},{"f":"2026-12-18","h":10,"t":23.2,"s":26.3,"p":100,"mm":1.89},{"f":"2026-12-18","h":11,"t":23.2,"s":26.4,"p":100,"mm":2.89},{"f":"2026-12-18","h":12,"t":23.7,"s":26.5,"p":80,"mm":0.49},{"f":"2026-12-18","h":13,"t":23.8,"s":26.7,"p":100,"mm":1.23},{"f":"2026-12-18","h":14,"t":23.8,"s":27.0,"p":80,"mm":1.47},{"f":"2026-12-18","h":15,"t":24.3,"s":27.5,"p":80,"mm":0.53},{"f":"2026-12-18","h":16,"t":24.1,"s":26.7,"p":80,"mm":1.55},{"f":"2026-12-18","h":17,"t":23.6,"s":25.6,"p":60,"mm":1.45},{"f":"2026-12-18","h":18,"t":23.4,"s":25.5,"p":80,"mm":0.87},{"f":"2026-12-18","h":19,"t":22.9,"s":25.3,"p":40,"mm":0.11},{"f":"2026-12-18","h":20,"t":22.4,"s":25.2,"p":40,"mm":0.33},{"f":"2026-12-18","h":21,"t":21.6,"s":24.9,"p":40,"mm":0.19},{"f":"2026-12-18","h":22,"t":21.2,"s":24.4,"p":0,"mm":0.0},{"f":"2026-12-18","h":23,"t":20.8,"s":23.9,"p":0,"mm":0.0},{"f":"2026-12-19","h":0,"t":20.7,"s":23.4,"p":0,"mm":0.0},{"f":"2026-12-19","h":1,"t":20.6,"s":23.3,"p":0,"mm":0.0},{"f":"2026-12-19","h":2,"t":20.5,"s":23.2,"p":0,"mm":0.0},{"f":"2026-12-19","h":3,"t":20.3,"s":22.9,"p":0,"mm":0.0},{"f":"2026-12-19","h":4,"t":20.1,"s":22.5,"p":0,"mm":0.0},{"f":"2026-12-19","h":5,"t":19.8,"s":22.0,"p":0,"mm":0.0},{"f":"2026-12-19","h":6,"t":19.6,"s":21.8,"p":0,"mm":0.0},{"f":"2026-12-19","h":7,"t":20.2,"s":22.6,"p":0,"mm":0.0},{"f":"2026-12-19","h":8,"t":21.7,"s":24.3,"p":0,"mm":0.0},{"f":"2026-12-19","h":9,"t":23.4,"s":26.2,"p":0,"mm":0.0},{"f":"2026-12-19","h":10,"t":25.1,"s":28.2,"p":0,"mm":0.01},{"f":"2026-12-19","h":11,"t":26.9,"s":31.1,"p":0,"mm":0.01},{"f":"2026-12-19","h":12,"t":28.2,"s":32.6,"p":0,"mm":0.01},{"f":"2026-12-19","h":13,"t":29.2,"s":33.4,"p":0,"mm":0.01},{"f":"2026-12-19","h":14,"t":29.9,"s":34.1,"p":20,"mm":0.03},{"f":"2026-12-19","h":15,"t":30.2,"s":33.1,"p":0,"mm":0.01},{"f":"2026-12-19","h":16,"t":30.3,"s":32.7,"p":20,"mm":0.03},{"f":"2026-12-19","h":17,"t":29.9,"s":31.7,"p":40,"mm":0.05},{"f":"2026-12-19","h":18,"t":29.3,"s":31.0,"p":40,"mm":0.07},{"f":"2026-12-19","h":19,"t":28.1,"s":30.6,"p":60,"mm":0.25},{"f":"2026-12-19","h":20,"t":26.6,"s":29.7,"p":20,"mm":0.05},{"f":"2026-12-19","h":21,"t":25.8,"s":28.4,"p":20,"mm":0.05},{"f":"2026-12-19","h":22,"t":25.2,"s":27.7,"p":20,"mm":0.11},{"f":"2026-12-19","h":23,"t":24.4,"s":26.9,"p":20,"mm":0.11},{"f":"2026-12-20","h":0,"t":23.4,"s":25.8,"p":40,"mm":0.21},{"f":"2026-12-20","h":1,"t":22.2,"s":24.6,"p":40,"mm":2.13},{"f":"2026-12-20","h":2,"t":21.8,"s":24.6,"p":40,"mm":2.19},{"f":"2026-12-20","h":3,"t":21.5,"s":24.2,"p":40,"mm":0.87},{"f":"2026-12-20","h":4,"t":21.1,"s":23.9,"p":0,"mm":0.0},{"f":"2026-12-20","h":5,"t":20.7,"s":23.4,"p":0,"mm":0.0},{"f":"2026-12-20","h":6,"t":20.6,"s":23.1,"p":0,"mm":0.0},{"f":"2026-12-20","h":7,"t":21.3,"s":23.7,"p":0,"mm":0.0},{"f":"2026-12-20","h":8,"t":23.0,"s":25.7,"p":0,"mm":0.0},{"f":"2026-12-20","h":9,"t":24.9,"s":28.1,"p":0,"mm":0.0},{"f":"2026-12-20","h":10,"t":26.7,"s":30.8,"p":0,"mm":0.0},{"f":"2026-12-20","h":11,"t":28.3,"s":33.5,"p":0,"mm":0.0},{"f":"2026-12-20","h":12,"t":29.7,"s":35.5,"p":0,"mm":0.0},{"f":"2026-12-20","h":13,"t":30.9,"s":36.7,"p":0,"mm":0.01},{"f":"2026-12-20","h":14,"t":31.6,"s":37.4,"p":0,"mm":0.01},{"f":"2026-12-20","h":15,"t":32.3,"s":37.4,"p":0,"mm":0.01},{"f":"2026-12-20","h":16,"t":32.5,"s":36.7,"p":0,"mm":0.0},{"f":"2026-12-20","h":17,"t":32.4,"s":35.6,"p":0,"mm":0.0},{"f":"2026-12-20","h":18,"t":31.9,"s":34.2,"p":0,"mm":0.0},{"f":"2026-12-20","h":19,"t":30.8,"s":33.4,"p":0,"mm":0.0},{"f":"2026-12-20","h":20,"t":28.9,"s":31.6,"p":0,"mm":0.0},{"f":"2026-12-20","h":21,"t":27.4,"s":30.0,"p":0,"mm":0.0},{"f":"2026-12-20","h":22,"t":26.5,"s":29.2,"p":0,"mm":0.0},{"f":"2026-12-20","h":23,"t":25.8,"s":28.5,"p":0,"mm":0.0},{"f":"2026-12-21","h":0,"t":25.2,"s":28.0,"p":0,"mm":0.0},{"f":"2026-12-21","h":1,"t":24.8,"s":27.7,"p":0,"mm":0.0},{"f":"2026-12-21","h":2,"t":24.6,"s":27.2,"p":0,"mm":0.0},{"f":"2026-12-21","h":3,"t":24.4,"s":26.9,"p":0,"mm":0.0},{"f":"2026-12-21","h":4,"t":24.2,"s":26.6,"p":0,"mm":0.0},{"f":"2026-12-21","h":5,"t":23.9,"s":26.1,"p":0,"mm":0.0},{"f":"2026-12-21","h":6,"t":24.0,"s":26.2,"p":0,"mm":0.0},{"f":"2026-12-21","h":7,"t":24.8,"s":27.2,"p":0,"mm":0.0},{"f":"2026-12-21","h":8,"t":26.3,"s":28.9,"p":0,"mm":0.0},{"f":"2026-12-21","h":9,"t":27.9,"s":30.4,"p":0,"mm":0.0},{"f":"2026-12-21","h":10,"t":28.9,"s":31.5,"p":20,"mm":0.13},{"f":"2026-12-21","h":11,"t":29.7,"s":32.7,"p":20,"mm":0.13},{"f":"2026-12-21","h":12,"t":30.5,"s":33.7,"p":20,"mm":0.13},{"f":"2026-12-21","h":13,"t":31.5,"s":35.0,"p":20,"mm":0.08},{"f":"2026-12-21","h":14,"t":32.5,"s":36.0,"p":20,"mm":0.08},{"f":"2026-12-21","h":15,"t":33.1,"s":36.3,"p":20,"mm":0.08},{"f":"2026-12-21","h":16,"t":33.2,"s":36.0,"p":20,"mm":0.05},{"f":"2026-12-21","h":17,"t":32.7,"s":35.5,"p":20,"mm":0.05},{"f":"2026-12-21","h":18,"t":32.0,"s":35.1,"p":20,"mm":0.05},{"f":"2026-12-21","h":19,"t":31.0,"s":34.9,"p":60,"mm":0.61},{"f":"2026-12-21","h":20,"t":29.3,"s":33.0,"p":60,"mm":0.61},{"f":"2026-12-21","h":21,"t":28.1,"s":31.6,"p":40,"mm":0.59},{"f":"2026-12-21","h":22,"t":27.2,"s":31.0,"p":40,"mm":0.75},{"f":"2026-12-21","h":23,"t":26.0,"s":29.9,"p":60,"mm":0.81}]</script>
+<script type="application/json" id="datos-horas">[{"f":"2026-12-18","h":0,"t":26.1,"s":27.9,"p":0,"mm":0.0,"u":0.0,"v":11,"r":19,"d":53,"n":78},{"f":"2026-12-18","h":1,"t":25.0,"s":26.6,"p":40,"mm":0.7,"u":0.0,"v":13,"r":23,"d":78,"n":80},{"f":"2026-12-18","h":2,"t":24.2,"s":25.7,"p":40,"mm":0.1,"u":0.0,"v":13,"r":24,"d":103,"n":78},{"f":"2026-12-18","h":3,"t":23.6,"s":24.8,"p":20,"mm":0.08,"u":0.0,"v":14,"r":20,"d":104,"n":87},{"f":"2026-12-18","h":4,"t":22.8,"s":24.2,"p":40,"mm":2.55,"u":0.0,"v":13,"r":21,"d":136,"n":91},{"f":"2026-12-18","h":5,"t":22.2,"s":24.3,"p":80,"mm":2.77,"u":0.0,"v":10,"r":18,"d":141,"n":98},{"f":"2026-12-18","h":6,"t":21.7,"s":23.9,"p":100,"mm":2.99,"u":0.0,"v":12,"r":20,"d":146,"n":98},{"f":"2026-12-18","h":7,"t":21.3,"s":23.3,"p":80,"mm":2.29,"u":0.1,"v":14,"r":23,"d":122,"n":96},{"f":"2026-12-18","h":8,"t":21.3,"s":23.3,"p":80,"mm":2.69,"u":0.1,"v":14,"r":24,"d":100,"n":93},{"f":"2026-12-18","h":9,"t":21.8,"s":23.9,"p":80,"mm":3.21,"u":0.2,"v":13,"r":23,"d":70,"n":87},{"f":"2026-12-18","h":10,"t":22.3,"s":24.8,"p":60,"mm":0.86,"u":0.5,"v":12,"r":22,"d":72,"n":93},{"f":"2026-12-18","h":11,"t":23.5,"s":26.4,"p":60,"mm":1.74,"u":0.2,"v":10,"r":22,"d":43,"n":95},{"f":"2026-12-18","h":12,"t":24.9,"s":28.2,"p":60,"mm":0.3,"u":2.1,"v":9,"r":19,"d":54,"n":97},{"f":"2026-12-18","h":13,"t":25.4,"s":29.0,"p":40,"mm":0.17,"u":1.8,"v":6,"r":16,"d":37,"n":95},{"f":"2026-12-18","h":14,"t":25.1,"s":28.9,"p":60,"mm":0.41,"u":1.1,"v":5,"r":16,"d":132,"n":93},{"f":"2026-12-18","h":15,"t":24.8,"s":28.4,"p":100,"mm":0.69,"u":0.6,"v":9,"r":17,"d":163,"n":98},{"f":"2026-12-18","h":16,"t":24.5,"s":27.7,"p":60,"mm":1.03,"u":1.2,"v":11,"r":20,"d":160,"n":98},{"f":"2026-12-18","h":17,"t":24.2,"s":27.5,"p":80,"mm":0.63,"u":1.9,"v":10,"r":18,"d":115,"n":98},{"f":"2026-12-18","h":18,"t":23.9,"s":27.2,"p":60,"mm":0.33,"u":2.1,"v":11,"r":19,"d":100,"n":96},{"f":"2026-12-18","h":19,"t":23.4,"s":26.7,"p":40,"mm":0.08,"u":0.5,"v":11,"r":17,"d":85,"n":80},{"f":"2026-12-18","h":20,"t":22.6,"s":25.5,"p":40,"mm":0.18,"u":0.1,"v":10,"r":17,"d":90,"n":71},{"f":"2026-12-18","h":21,"t":21.6,"s":24.8,"p":0,"mm":0.0,"u":0.0,"v":5,"r":11,"d":128,"n":51},{"f":"2026-12-18","h":22,"t":21.3,"s":24.3,"p":0,"mm":0.0,"u":0.0,"v":5,"r":7,"d":181,"n":43},{"f":"2026-12-18","h":23,"t":20.8,"s":23.5,"p":0,"mm":0.0,"u":0.0,"v":8,"r":12,"d":168,"n":18},{"f":"2026-12-19","h":0,"t":20.6,"s":23.5,"p":0,"mm":0.0,"u":0.0,"v":7,"r":11,"d":167,"n":18},{"f":"2026-12-19","h":1,"t":20.5,"s":23.4,"p":0,"mm":0.0,"u":0.0,"v":6,"r":10,"d":157,"n":13},{"f":"2026-12-19","h":2,"t":20.3,"s":23.1,"p":0,"mm":0.0,"u":0.0,"v":5,"r":8,"d":162,"n":12},{"f":"2026-12-19","h":3,"t":20.1,"s":22.8,"p":0,"mm":0.0,"u":0.0,"v":6,"r":8,"d":184,"n":18},{"f":"2026-12-19","h":4,"t":19.8,"s":22.4,"p":0,"mm":0.0,"u":0.0,"v":6,"r":8,"d":185,"n":30},{"f":"2026-12-19","h":5,"t":19.7,"s":22.1,"p":0,"mm":0.0,"u":0.0,"v":7,"r":9,"d":175,"n":34},{"f":"2026-12-19","h":6,"t":19.7,"s":22.1,"p":0,"mm":0.0,"u":0.0,"v":7,"r":10,"d":167,"n":51},{"f":"2026-12-19","h":7,"t":20.4,"s":22.9,"p":0,"mm":0.0,"u":0.2,"v":8,"r":11,"d":149,"n":42},{"f":"2026-12-19","h":8,"t":22.2,"s":25.0,"p":0,"mm":0.0,"u":1.4,"v":8,"r":14,"d":136,"n":38},{"f":"2026-12-19","h":9,"t":24.0,"s":26.9,"p":0,"mm":0.0,"u":3.1,"v":10,"r":18,"d":114,"n":26},{"f":"2026-12-19","h":10,"t":25.9,"s":29.4,"p":0,"mm":0.01,"u":5.2,"v":11,"r":20,"d":100,"n":37},{"f":"2026-12-19","h":11,"t":27.5,"s":31.6,"p":0,"mm":0.01,"u":7.0,"v":12,"r":21,"d":84,"n":32},{"f":"2026-12-19","h":12,"t":28.9,"s":33.3,"p":0,"mm":0.01,"u":8.5,"v":13,"r":23,"d":78,"n":37},{"f":"2026-12-19","h":13,"t":29.9,"s":34.0,"p":0,"mm":0.0,"u":9.2,"v":15,"r":25,"d":77,"n":35},{"f":"2026-12-19","h":14,"t":30.6,"s":34.1,"p":0,"mm":0.0,"u":9.2,"v":16,"r":27,"d":77,"n":55},{"f":"2026-12-19","h":15,"t":31.0,"s":33.8,"p":0,"mm":0.0,"u":8.2,"v":16,"r":28,"d":76,"n":72},{"f":"2026-12-19","h":16,"t":31.3,"s":33.3,"p":0,"mm":0.0,"u":6.2,"v":17,"r":28,"d":74,"n":77},{"f":"2026-12-19","h":17,"t":31.1,"s":32.2,"p":0,"mm":0.0,"u":5.0,"v":16,"r":29,"d":73,"n":83},{"f":"2026-12-19","h":18,"t":30.6,"s":31.6,"p":0,"mm":0.0,"u":3.2,"v":15,"r":27,"d":75,"n":88},{"f":"2026-12-19","h":19,"t":29.4,"s":31.0,"p":0,"mm":0.0,"u":1.6,"v":12,"r":24,"d":79,"n":76},{"f":"2026-12-19","h":20,"t":27.4,"s":29.6,"p":0,"mm":0.0,"u":0.4,"v":9,"r":19,"d":89,"n":73},{"f":"2026-12-19","h":21,"t":26.1,"s":28.2,"p":20,"mm":0.02,"u":0.0,"v":8,"r":18,"d":120,"n":92},{"f":"2026-12-19","h":22,"t":25.4,"s":26.9,"p":20,"mm":0.05,"u":0.0,"v":12,"r":21,"d":110,"n":83},{"f":"2026-12-19","h":23,"t":24.6,"s":26.1,"p":20,"mm":0.09,"u":0.0,"v":12,"r":22,"d":119,"n":85},{"f":"2026-12-20","h":0,"t":23.3,"s":25.2,"p":40,"mm":0.41,"u":0.0,"v":11,"r":20,"d":117,"n":73},{"f":"2026-12-20","h":1,"t":22.9,"s":25.1,"p":40,"mm":0.62,"u":0.0,"v":9,"r":21,"d":119,"n":51},{"f":"2026-12-20","h":2,"t":22.3,"s":23.9,"p":40,"mm":0.54,"u":0.0,"v":12,"r":18,"d":132,"n":66},{"f":"2026-12-20","h":3,"t":21.8,"s":23.5,"p":40,"mm":0.3,"u":0.0,"v":12,"r":20,"d":126,"n":75},{"f":"2026-12-20","h":4,"t":21.6,"s":23.2,"p":40,"mm":0.5,"u":0.0,"v":12,"r":21,"d":121,"n":68},{"f":"2026-12-20","h":5,"t":21.4,"s":23.3,"p":40,"mm":0.46,"u":0.0,"v":10,"r":20,"d":141,"n":63},{"f":"2026-12-20","h":6,"t":21.4,"s":23.4,"p":40,"mm":0.2,"u":0.0,"v":9,"r":14,"d":141,"n":63},{"f":"2026-12-20","h":7,"t":21.9,"s":23.8,"p":0,"mm":0.01,"u":0.2,"v":10,"r":18,"d":152,"n":70},{"f":"2026-12-20","h":8,"t":23.1,"s":25.0,"p":0,"mm":0.01,"u":1.4,"v":12,"r":20,"d":133,"n":42},{"f":"2026-12-20","h":9,"t":24.7,"s":27.0,"p":0,"mm":0.01,"u":3.1,"v":11,"r":19,"d":125,"n":36},{"f":"2026-12-20","h":10,"t":26.6,"s":30.0,"p":0,"mm":0.01,"u":5.2,"v":11,"r":19,"d":117,"n":36},{"f":"2026-12-20","h":11,"t":28.5,"s":33.2,"p":0,"mm":0.01,"u":7.0,"v":10,"r":19,"d":102,"n":41},{"f":"2026-12-20","h":12,"t":30.0,"s":35.6,"p":0,"mm":0.01,"u":8.5,"v":9,"r":19,"d":75,"n":44},{"f":"2026-12-20","h":13,"t":31.0,"s":36.4,"p":20,"mm":0.03,"u":9.3,"v":10,"r":19,"d":69,"n":58},{"f":"2026-12-20","h":14,"t":31.7,"s":36.7,"p":20,"mm":0.03,"u":9.4,"v":10,"r":18,"d":125,"n":44},{"f":"2026-12-20","h":15,"t":32.2,"s":36.8,"p":20,"mm":0.03,"u":8.7,"v":10,"r":18,"d":131,"n":64},{"f":"2026-12-20","h":16,"t":32.3,"s":36.0,"p":0,"mm":0.01,"u":7.3,"v":11,"r":18,"d":114,"n":51},{"f":"2026-12-20","h":17,"t":32.2,"s":34.8,"p":0,"mm":0.01,"u":5.5,"v":12,"r":19,"d":100,"n":57},{"f":"2026-12-20","h":18,"t":31.7,"s":33.6,"p":0,"mm":0.01,"u":3.5,"v":13,"r":20,"d":93,"n":60},{"f":"2026-12-20","h":19,"t":30.7,"s":32.9,"p":0,"mm":0.0,"u":1.7,"v":12,"r":19,"d":88,"n":41},{"f":"2026-12-20","h":20,"t":28.9,"s":31.5,"p":0,"mm":0.0,"u":0.4,"v":10,"r":17,"d":87,"n":46},{"f":"2026-12-20","h":21,"t":27.5,"s":30.1,"p":0,"mm":0.0,"u":0.0,"v":10,"r":13,"d":83,"n":23},{"f":"2026-12-20","h":22,"t":26.4,"s":28.9,"p":0,"mm":0.0,"u":0.0,"v":10,"r":14,"d":77,"n":62},{"f":"2026-12-20","h":23,"t":25.5,"s":28.1,"p":0,"mm":0.0,"u":0.0,"v":9,"r":13,"d":71,"n":63},{"f":"2026-12-21","h":0,"t":24.9,"s":27.6,"p":0,"mm":0.0,"u":0.0,"v":9,"r":12,"d":67,"n":44},{"f":"2026-12-21","h":1,"t":24.5,"s":27.1,"p":0,"mm":0.0,"u":0.0,"v":9,"r":12,"d":67,"n":58},{"f":"2026-12-21","h":2,"t":24.3,"s":26.8,"p":0,"mm":0.0,"u":0.0,"v":10,"r":13,"d":62,"n":59},{"f":"2026-12-21","h":3,"t":24.2,"s":26.6,"p":0,"mm":0.0,"u":0.0,"v":10,"r":14,"d":57,"n":79},{"f":"2026-12-21","h":4,"t":24.0,"s":26.4,"p":0,"mm":0.0,"u":0.0,"v":11,"r":17,"d":53,"n":69},{"f":"2026-12-21","h":5,"t":23.5,"s":26.0,"p":0,"mm":0.0,"u":0.0,"v":12,"r":18,"d":51,"n":84},{"f":"2026-12-21","h":6,"t":23.4,"s":25.9,"p":0,"mm":0.0,"u":0.0,"v":12,"r":19,"d":48,"n":71},{"f":"2026-12-21","h":7,"t":24.2,"s":26.9,"p":0,"mm":0.0,"u":0.2,"v":12,"r":20,"d":47,"n":76},{"f":"2026-12-21","h":8,"t":25.8,"s":28.6,"p":0,"mm":0.0,"u":0.8,"v":14,"r":25,"d":43,"n":71},{"f":"2026-12-21","h":9,"t":27.8,"s":30.5,"p":0,"mm":0.0,"u":2.4,"v":16,"r":28,"d":33,"n":59},{"f":"2026-12-21","h":10,"t":29.2,"s":32.5,"p":20,"mm":0.23,"u":3.6,"v":15,"r":27,"d":35,"n":73},{"f":"2026-12-21","h":11,"t":30.9,"s":34.5,"p":0,"mm":0.01,"u":5.8,"v":17,"r":29,"d":31,"n":79},{"f":"2026-12-21","h":12,"t":32.1,"s":35.6,"p":0,"mm":0.01,"u":6.6,"v":19,"r":32,"d":18,"n":86},{"f":"2026-12-21","h":13,"t":33.0,"s":36.2,"p":0,"mm":0.01,"u":6.6,"v":19,"r":33,"d":17,"n":78},{"f":"2026-12-21","h":14,"t":34.1,"s":37.2,"p":0,"mm":0.01,"u":7.5,"v":19,"r":35,"d":20,"n":73},{"f":"2026-12-21","h":15,"t":34.8,"s":37.8,"p":20,"mm":0.05,"u":8.1,"v":19,"r":34,"d":21,"n":76},{"f":"2026-12-21","h":16,"t":34.4,"s":37.7,"p":80,"mm":0.43,"u":6.8,"v":17,"r":31,"d":20,"n":77},{"f":"2026-12-21","h":17,"t":32.4,"s":36.3,"p":80,"mm":0.43,"u":1.1,"v":13,"r":32,"d":38,"n":89},{"f":"2026-12-21","h":18,"t":30.9,"s":35.0,"p":60,"mm":0.41,"u":1.6,"v":14,"r":31,"d":55,"n":95},{"f":"2026-12-21","h":19,"t":28.4,"s":32.7,"p":80,"mm":1.76,"u":1.1,"v":12,"r":31,"d":74,"n":95},{"f":"2026-12-21","h":20,"t":26.7,"s":29.8,"p":60,"mm":1.72,"u":0.2,"v":17,"r":34,"d":94,"n":82},{"f":"2026-12-21","h":21,"t":25.8,"s":28.1,"p":60,"mm":1.72,"u":0.0,"v":20,"r":34,"d":97,"n":87},{"f":"2026-12-21","h":22,"t":24.9,"s":27.8,"p":100,"mm":2.13,"u":0.0,"v":16,"r":31,"d":103,"n":86},{"f":"2026-12-21","h":23,"t":24.5,"s":28.2,"p":100,"mm":2.17,"u":0.0,"v":12,"r":29,"d":113,"n":94}]</script>
+<script type="application/json" id="datos-sol">[{"f":"2026-12-18","a":358,"t":1210},{"f":"2026-12-19","a":359,"t":1211},{"f":"2026-12-20","a":359,"t":1211},{"f":"2026-12-21","a":360,"t":1212},{"f":"2026-12-22","a":360,"t":1212},{"f":"2026-12-23","a":361,"t":1213},{"f":"2026-12-24","a":361,"t":1213},{"f":"2026-12-25","a":362,"t":1213}]</script>
 <script>
 (function () {
+  // ---------------------------------------------------------------------------
   // Menú lateral y secciones (Hoy, Semana, Amanecer / atardecer)
+  // ---------------------------------------------------------------------------
   var vistas = ['hoy', 'semana', 'sol'];
   var nombres = { hoy: 'Hoy', semana: 'Semana', sol: 'Amanecer / atardecer' };
   var menu = document.getElementById('menu');
-  var fondo = document.getElementById('fondo-menu');
+  var fondoMenu = document.getElementById('fondo-menu');
   var boton = document.getElementById('menu-btn');
   var titulo = document.getElementById('titulo-sup');
 
   function cerrar() {
     menu.classList.remove('abierto');
-    fondo.hidden = true;
+    fondoMenu.hidden = true;
     boton.setAttribute('aria-expanded', 'false');
   }
   function abrir() {
     menu.classList.add('abierto');
-    fondo.hidden = false;
+    fondoMenu.hidden = false;
     boton.setAttribute('aria-expanded', 'true');
   }
   boton.addEventListener('click', function () {
     if (menu.classList.contains('abierto')) cerrar(); else abrir();
   });
-  fondo.addEventListener('click', cerrar);
+  fondoMenu.addEventListener('click', cerrar);
   menu.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('a')) cerrar();
   });
@@ -358,22 +451,28 @@
   window.addEventListener('hashchange', mostrar);
   mostrar();
 
-  // Próximas 24 horas, empezando por la hora que está transcurriendo.
-  // Se usa siempre la hora de Argentina (UTC-3, sin horario de verano),
-  // aunque el celular esté configurado en otra zona.
+  // ---------------------------------------------------------------------------
+  // Datos y utilidades. Se usa siempre la hora de Argentina (UTC-3, sin horario
+  // de verano), aunque el celular esté configurado en otra zona.
+  // ---------------------------------------------------------------------------
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
                'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var principal = document.querySelector('main');
-  var contenedor = document.getElementById('horas-filas');
-  var subtitulo = document.getElementById('horas-sub');
   var avisoViejo = document.getElementById('aviso-viejo');
-  var datos = [];
-  try { datos = JSON.parse(document.getElementById('datos-horas').textContent); } catch (e) { datos = []; }
-  var ultimaClave = '';
+
+  function leer(id) {
+    try { return JSON.parse(document.getElementById(id).textContent); } catch (e) { return []; }
+  }
+  var datos = leer('datos-horas');
+  var sol = leer('datos-sol');
 
   function dos(n) { return (n < 10 ? '0' : '') + n; }
   function fechaTexto(d) { return d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate()); }
+  function ahoraArgentina() {
+    var d = new Date(Date.now() - 3 * 3600 * 1000);
+    return { f: fechaTexto(d), h: d.getUTCHours(), m: d.getUTCMinutes() };
+  }
   function sumarDias(f, n) {
     var p = f.split('-');
     return fechaTexto(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)));
@@ -395,36 +494,268 @@
   }
   function fechaLarga(f) { var p = f.split('-'); return (+p[2]) + ' de ' + MESES[+p[1] - 1]; }
 
-  function dibujar() {
+  // "esta tarde", "mañana por la mañana", "de madrugada"...
+  function parte(f, h, hoy) {
+    var p = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 20 ? 'tarde' : 'noche';
+    if (f === hoy) {
+      return { madrugada: 'de madrugada', manana: 'esta mañana', tarde: 'esta tarde', noche: 'esta noche' }[p];
+    }
+    var dia = f === sumarDias(hoy, 1) ? 'mañana' : 'el ' + diaSemana(f);
+    return { madrugada: dia + ' de madrugada', manana: dia + ' por la mañana',
+             tarde: dia + ' por la tarde', noche: dia + ' por la noche' }[p];
+  }
+
+  // Categorías (las mismas que usa el script de Python)
+  var UV_NOMBRES = ['Bajo', 'Moderado', 'Alto', 'Muy alto', 'Extremo'];
+  var VIENTO_NOMBRES = ['Calmo', 'Brisa suave', 'Brisa fresca', 'Viento fuerte', 'Viento muy fuerte'];
+  function catUV(u) { u = Math.round(u); return u < 3 ? 0 : u < 6 ? 1 : u < 8 ? 2 : u < 11 ? 3 : 4; }
+  function catViento(v) { v = Math.round(v); return v < 12 ? 0 : v < 29 ? 1 : v < 39 ? 2 : v < 62 ? 3 : 4; }
+  var PUNTOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
+  function punto(g) { return PUNTOS[Math.round(g / 45) % 8]; }
+
+  function extremo(lista, valor, mayor) {   // {v, d} del máximo (o mínimo), ignorando datos vacíos
+    var mejor = null;
+    for (var i = 0; i < lista.length; i++) {
+      var x = valor(lista[i]);
+      if (x === null || x === undefined) continue;
+      if (mejor === null || (mayor ? x > mejor.v : x < mejor.v)) mejor = { v: x, d: lista[i] };
+    }
+    return mejor;
+  }
+  function rachas(lista, cumple) {          // tramos de horas seguidas que cumplen una condición
+    var res = [], ini = -1;
+    for (var i = 0; i < lista.length; i++) {
+      if (cumple(lista[i])) { if (ini < 0) ini = i; }
+      else if (ini >= 0) { res.push({ i: ini, j: i - 1 }); ini = -1; }
+    }
+    if (ini >= 0) res.push({ i: ini, j: lista.length - 1 });
+    return res;
+  }
+  function hastaLas(d) { return dos((d.h + 1) % 24) + ':00'; }
+
+  function buscar(f, h) {
+    for (var i = 0; i < datos.length; i++) if (datos[i].f === f && datos[i].h === h) return datos[i];
+    return null;
+  }
+  function ventanaDe(a) {
+    return datos.filter(function (d) { return d.f > a.f || (d.f === a.f && d.h >= a.h); }).slice(0, 24);
+  }
+  function solDe(f) {
+    for (var i = 0; i < sol.length; i++) if (sol[i].f === f) return sol[i];
+    return null;
+  }
+  function esDeNoche(a) {
+    var s = solDe(a.f), min = a.h * 60 + a.m;
+    return s ? (min < s.a || min >= s.t) : (a.h < 6 || a.h >= 20);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Fondo: cambia según la hora del día (con el amanecer y atardecer reales) y el clima
+  // ---------------------------------------------------------------------------
+  var TEMAS = {
+    noche:     { despejado: ['#0b1530', '#27408b'], nublado: ['#141a26', '#3a4558'] },
+    amanecer:  { despejado: ['#34428a', '#ffb07c'], nublado: ['#434c68', '#b89c90'] },
+    dia:       { despejado: ['#1757b5', '#7cc0fa'], nublado: ['#4a5d70', '#b4c3d1'], lluvia: ['#44566a', '#8da1b2'] },
+    atardecer: { despejado: ['#2c3b82', '#ff8d5a'], nublado: ['#3d4560', '#bb8e7d'] }
+  };
+  function faseDelDia(a) {
+    var s = solDe(a.f), min = a.h * 60 + a.m;
+    if (!s) return (a.h >= 7 && a.h < 19) ? 'dia' : 'noche';
+    if (min < s.a - 40) return 'noche';
+    if (min < s.a + 50) return 'amanecer';
+    if (min < s.t - 60) return 'dia';
+    if (min < s.t + 45) return 'atardecer';
+    return 'noche';
+  }
+  function climaDe(fila) {
+    if (!fila) return 'despejado';
+    if (fila.p >= 60) return 'lluvia';
+    if (fila.n !== null && fila.n >= 65) return 'nublado';
+    return 'despejado';
+  }
+  function aplicarTema(a, fila) {
+    var fase = faseDelDia(a), clima = climaDe(fila);
+    var colores = TEMAS[fase][clima] || TEMAS[fase].nublado;
+    var raiz = document.documentElement;
+    raiz.style.setProperty('--cielo-a', colores[0]);
+    raiz.style.setProperty('--cielo-b', colores[1]);
+    raiz.setAttribute('data-fase', fase);
+    raiz.setAttribute('data-clima', clima);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Panel "Ahora": cielo, temperatura, índice UV y viento de la hora en curso
+  // ---------------------------------------------------------------------------
+  function cielo(fila, noche) {
+    if (fila.p >= 60) return { icono: '🌧️', texto: 'Lluvia probable' };
+    if (fila.p >= 40) return { icono: '🌦️', texto: 'Posibilidad de lluvia' };
+    var n = fila.n;
+    if (n === null) return { icono: noche ? '🌙' : '🌤️', texto: 'Sin dato de nubosidad' };
+    if (n < 15) return { icono: noche ? '🌙' : '☀️', texto: 'Despejado' };
+    if (n < 35) return { icono: noche ? '🌙' : '🌤️', texto: 'Poco nublado' };
+    if (n < 65) return { icono: noche ? '☁️' : '⛅', texto: 'Parcialmente nublado' };
+    if (n < 90) return { icono: '☁️', texto: 'Nublado' };
+    return { icono: '☁️', texto: 'Cielo cubierto' };
+  }
+
+  function panelAhora(a, fila) {
+    var seccion = document.getElementById('ahora');
+    if (!fila) { seccion.hidden = true; return; }
+    seccion.hidden = false;
+    var noche = esDeNoche(a);
+    var c = cielo(fila, noche);
+    document.getElementById('ahora-icono').textContent = c.icono;
+    document.getElementById('ahora-temp').textContent = Math.round(fila.t) + '°';
+    document.getElementById('ahora-sens').textContent = fila.s === null ? '' : 'sensación ' + Math.round(fila.s) + '°';
+    document.getElementById('ahora-cielo').textContent = c.texto;
+
+    var uvValor = document.getElementById('uv-valor'), uvChip = document.getElementById('uv-chip');
+    var uvDetalle = document.getElementById('uv-detalle');
+    if (fila.u === null) {
+      uvValor.textContent = '—'; uvChip.hidden = true; uvDetalle.textContent = 'Sin datos de UV';
+    } else {
+      var u = Math.round(fila.u), cu = catUV(fila.u);
+      uvValor.textContent = u;
+      uvChip.hidden = false; uvChip.className = 'chip c' + cu; uvChip.textContent = UV_NOMBRES[cu];
+      var hoyFilas = datos.filter(function (d) { return d.f === a.f; });
+      var pico = extremo(hoyFilas, function (d) { return d.u; }, true);
+      if (noche && u === 0) uvDetalle.textContent = 'De noche no hay radiación UV.';
+      else if (pico) uvDetalle.textContent = 'Máximo de hoy: ' + Math.round(pico.v) + ' a las ' + dos(pico.d.h) + ':00';
+      else uvDetalle.textContent = '';
+    }
+
+    var vValor = document.getElementById('viento-valor'), vChip = document.getElementById('viento-chip');
+    var vDetalle = document.getElementById('viento-detalle');
+    if (fila.v === null) {
+      vValor.textContent = '—'; vChip.hidden = true; vDetalle.textContent = 'Sin datos de viento';
+    } else {
+      var cv = catViento(fila.v);
+      vValor.innerHTML = Math.round(fila.v) + ' <small>km/h</small>';
+      vChip.hidden = false; vChip.className = 'chip w' + cv; vChip.textContent = VIENTO_NOMBRES[cv];
+      var detalle = fila.d === null ? '' : 'Del ' + punto(fila.d);
+      if (fila.r !== null) detalle += (detalle ? ' · ' : '') + 'ráfagas de ' + Math.round(fila.r) + ' km/h';
+      vDetalle.textContent = detalle;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recomendaciones rápidas para las próximas 24 horas
+  // ---------------------------------------------------------------------------
+  function recomendaciones(a, fila) {
+    var seccion = document.getElementById('recomendaciones');
+    var lista = document.getElementById('recomendaciones-lista');
+    var ventana = ventanaDe(a);
+    if (!ventana.length) { seccion.hidden = true; return; }
+    var hoy = a.f, msgs = [], k;
+
+    // Lluvia: se considera "lluvia" cuando 3 de cada 5 modelos (60%) o más la prevén
+    var lluvia = rachas(ventana, function (d) { return d.p >= 60; });
+    if (lluvia.length) {
+      var partes = [];
+      for (k = 0; k < lluvia.length && k < 2; k++) {
+        var r = lluvia[k], r1 = ventana[r.i], r2 = ventana[r.j];
+        partes.push(r.i === 0 ? 'ahora (hasta las ' + hastaLas(r2) + ')'
+                              : parte(r1.f, r1.h, hoy) + ' (de ' + dos(r1.h) + ':00 a ' + hastaLas(r2) + ')');
+      }
+      msgs.push(['☔', 'Llevá paraguas: se espera lluvia ' + partes.join(', y otra vez ') + '.']);
+    } else {
+      var posible = null;
+      for (k = 0; k < ventana.length; k++) { if (ventana[k].p >= 40) { posible = ventana[k]; break; } }
+      if (posible) msgs.push(['🌦️', 'Hay chances de lluvia ' + parte(posible.f, posible.h, hoy) + ': por las dudas, llevá paraguas.']);
+    }
+    var fuerte = extremo(ventana, function (d) { return d.mm; }, true);
+    if (fuerte && fuerte.v >= 4 && fuerte.d.p >= 40) {
+      msgs.push(['⚠️', 'Podría llover fuerte ' + parte(fuerte.d.f, fuerte.d.h, hoy) +
+                 ' (unos ' + Math.round(fuerte.v) + ' mm en una hora). Manejá con cuidado y revisá las alertas del SMN.']);
+    }
+
+    // Calor y frío
+    var calor = extremo(ventana, function (d) { return d.s !== null ? d.s : d.t; }, true);
+    if (calor && calor.v >= 38) {
+      msgs.push(['🥵', 'Calor extremo ' + parte(calor.d.f, calor.d.h, hoy) + ': sensación de hasta ' +
+                 Math.round(calor.v) + '°. Tomá agua seguido y evitá el sol de las horas centrales.']);
+    } else if (calor && calor.v >= 32) {
+      msgs.push(['🔥', 'Mucho calor ' + parte(calor.d.f, calor.d.h, hoy) + ': sensación de hasta ' +
+                 Math.round(calor.v) + '°. Tomá agua y buscá la sombra.']);
+    }
+    var frio = extremo(ventana, function (d) { return d.t; }, false);
+    var tAhora = fila ? fila.t : ventana[0].t;
+    if (frio && frio.v <= 2) {
+      msgs.push(['🥶', 'Posible helada ' + parte(frio.d.f, frio.d.h, hoy) + ' (' + Math.round(frio.v) +
+                 '°): abrigate bien y protegé las plantas.']);
+    } else if (frio && frio.v <= 8) {
+      msgs.push(['🧥', 'Hace frío ' + parte(frio.d.f, frio.d.h, hoy) + ' (' + Math.round(frio.v) + '°): abrigate bien.']);
+    } else if (frio && frio.v <= 15 && tAhora - frio.v >= 7) {
+      msgs.push(['🧥', 'Va a refrescar ' + parte(frio.d.f, frio.d.h, hoy) + ' (bajará a ' + Math.round(frio.v) +
+                 '°): llevá una campera.']);
+    }
+
+    // Viento
+    var rafaga = extremo(ventana, function (d) { return d.r; }, true);
+    var rapido = extremo(ventana, function (d) { return d.v; }, true);
+    if (rafaga && rafaga.v >= 70) {
+      msgs.push(['🌪️', 'Ráfagas muy fuertes ' + parte(rafaga.d.f, rafaga.d.h, hoy) + ' (hasta ' + Math.round(rafaga.v) +
+                 ' km/h): asegurá objetos sueltos, evitá estar bajo árboles y revisá las alertas del SMN.']);
+    } else if ((rafaga && rafaga.v >= 50) || (rapido && rapido.v >= 39)) {
+      var mayor = rapido && rapido.v >= 39 ? rapido : rafaga;
+      msgs.push(['💨', 'Viento fuerte ' + parte(mayor.d.f, mayor.d.h, hoy) +
+                 (rapido ? ' (hasta ' + Math.round(rapido.v) + ' km/h' + (rafaga ? ', ráfagas de ' + Math.round(rafaga.v) : '') + ')' : '') +
+                 ': cuidado con objetos sueltos y al manejar.']);
+    }
+
+    // Radiación UV
+    var uv3 = rachas(ventana, function (d) { return d.u !== null && Math.round(d.u) >= 3; });
+    if (uv3.length) {
+      var t3 = uv3[0], tramo = ventana.slice(t3.i, t3.j + 1);
+      var pico = extremo(tramo, function (d) { return d.u; }, true);
+      var p = Math.round(pico.v), d1 = ventana[t3.i], d2 = ventana[t3.j];
+      var dia = d1.f === hoy ? '' : (d1.f === sumarDias(hoy, 1) ? 'mañana ' : 'el ' + diaSemana(d1.f) + ' ');
+      var cuando = t3.i === 0 ? 'hasta las ' + hastaLas(d2) : dia + 'entre las ' + dos(d1.h) + ':00 y las ' + hastaLas(d2);
+      if (p >= 6) {
+        var uv6 = rachas(ventana, function (d) { return d.u !== null && Math.round(d.u) >= 6; })[0];
+        var e1 = ventana[uv6.i], e2 = ventana[uv6.j];
+        var dia6 = e1.f === hoy ? '' : (e1.f === sumarDias(hoy, 1) ? 'mañana ' : 'el ' + diaSemana(e1.f) + ' ');
+        var cuando6 = uv6.i === 0 ? 'hasta las ' + hastaLas(e2) : dia6 + 'entre las ' + dos(e1.h) + ':00 y las ' + hastaLas(e2);
+        if (p >= 8) {
+          msgs.push(['🕶️', 'UV ' + (p >= 11 ? 'extremo' : 'muy alto') + ' (hasta ' + p + '): evitá el sol directo ' + cuando6 +
+                     '. Usá protector solar, sombrero y lentes.']);
+        } else {
+          msgs.push(['🧴', 'UV alto (hasta ' + p + '): usá protector solar, gorra y lentes ' + cuando6 + '.']);
+        }
+      } else {
+        msgs.push(['🧴', 'UV moderado (hasta ' + p + '): usá protector solar si vas a estar mucho al aire libre ' + cuando + '.']);
+      }
+    }
+
+    if (!msgs.length) msgs.push(['👍', 'No hay nada especial para tener en cuenta por ahora: el clima viene tranquilo.']);
+    var html = '';
+    for (k = 0; k < msgs.length && k < 6; k++) {
+      html += '<li><span class="reco-ico" aria-hidden="true">' + msgs[k][0] + '</span><span>' + msgs[k][1] + '</span></li>';
+    }
+    lista.innerHTML = html;
+    seccion.hidden = false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Próximas 24 horas, empezando por la hora que está transcurriendo
+  // ---------------------------------------------------------------------------
+  var contenedor = document.getElementById('horas-filas');
+  var subtitulo = document.getElementById('horas-sub');
+
+  function dibujarTabla(a) {
     if (!contenedor) return;
-    var ahora = new Date(Date.now() - 3 * 3600 * 1000);
-    var hoy = fechaTexto(ahora);
-    var hora = ahora.getUTCHours();
-
-    // Aviso si los datos son de un día anterior
-    avisoViejo.hidden = principal.getAttribute('data-fecha') === hoy;
-
-    var clave = hoy + 'T' + hora;
-    if (clave === ultimaClave) return;   // la hora no cambió: no hay nada que redibujar
-    ultimaClave = clave;
-
-    var ventana = datos.filter(function (d) {
-      return d.f > hoy || (d.f === hoy && d.h >= hora);
-    }).slice(0, 24);
-
+    var ventana = ventanaDe(a);
     if (!ventana.length) {
       contenedor.innerHTML = '<p class="chico">No hay datos para las próximas horas. ' +
                              'Conectate a internet y volvé a abrir la app.</p>';
       subtitulo.textContent = '';
       return;
     }
-
-    var html = '';
-    var anterior = null;
+    var html = '', anterior = null;
     for (var i = 0; i < ventana.length; i++) {
       var d = ventana[i];
       if (anterior !== null && d.f !== anterior) {
-        html += '<div class="fila-dia">' + nombreDia(d.f, hoy) + ' · ' + fechaLarga(d.f) + '</div>';
+        html += '<div class="fila-dia">' + nombreDia(d.f, a.f) + ' · ' + fechaLarga(d.f) + '</div>';
       }
       anterior = d.f;
       html += '<div class="fila' + (i === 0 ? ' ahora' : '') + '" data-hora="' + d.h + '">' +
@@ -437,16 +768,33 @@
               '</div>';
     }
     contenedor.innerHTML = html;
-    var primero = ventana[0];
-    var ultimo = ventana[ventana.length - 1];
-    subtitulo.textContent = 'Desde las ' + dos(primero.h) + ':00 ' + relativo(primero.f, hoy) +
-                            ' hasta las ' + dos(ultimo.h) + ':00 ' + relativo(ultimo.f, hoy);
+    var primero = ventana[0], ultimo = ventana[ventana.length - 1];
+    subtitulo.textContent = 'Desde las ' + dos(primero.h) + ':00 ' + relativo(primero.f, a.f) +
+                            ' hasta las ' + dos(ultimo.h) + ':00 ' + relativo(ultimo.f, a.f);
   }
 
-  dibujar();
-  setInterval(dibujar, 60000);   // se actualiza solo cuando cambia la hora
+  // ---------------------------------------------------------------------------
+  // Actualización: el fondo y la hora cada minuto; el resto cuando cambia la hora
+  // ---------------------------------------------------------------------------
+  var ultimaClave = '';
+  function actualizar() {
+    var a = ahoraArgentina();
+    var fila = buscar(a.f, a.h);
+    avisoViejo.hidden = principal.getAttribute('data-fecha') === a.f;
+    aplicarTema(a, fila);
+    document.getElementById('ahora-sub').textContent = 'Hora actual: ' + dos(a.h) + ':' + dos(a.m);
+
+    var clave = a.f + 'T' + a.h;
+    if (clave === ultimaClave) return;   // la hora no cambió: no hay nada más que redibujar
+    ultimaClave = clave;
+    dibujarTabla(a);
+    panelAhora(a, fila);
+    recomendaciones(a, fila);
+  }
+  actualizar();
+  setInterval(actualizar, 60000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) dibujar();   // al volver a la app desde segundo plano
+    if (!document.hidden) actualizar();   // al volver a la app desde segundo plano
   });
 })();
 </script>
