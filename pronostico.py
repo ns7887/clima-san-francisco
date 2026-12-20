@@ -4,15 +4,16 @@ Pronóstico para San Francisco (Córdoba): promedio de varios modelos.
 Qué hace:
   1. Le pide a Open-Meteo el pronóstico de 8 días (hoy + los 7 siguientes),
      diario y por hora, de 6 modelos: temperatura, sensación térmica, lluvia,
-     viento, nubosidad e índice UV.
+     viento, nubosidad, humedad e índice UV.
   2. Guarda TODOS los modelos en "historial_pronosticos.csv" (diario) y
      "historial_horario.csv" (por hora, primeros 3 días), para medir más
      adelante cuál acierta más en la ciudad.
   3. Calcula el promedio de los modelos elegidos en USAR_EN_PROMEDIO.
   4. Calcula la hora exacta de amanecer y atardecer para la ciudad.
   5. Crea "index.html": la página con un menú lateral (Hoy, Semana,
-     Amanecer/atardecer), recomendaciones rápidas, índice UV, viento y un
-     fondo que cambia según la hora del día y el clima.
+     Amplitud térmica, Amanecer/atardecer), recomendaciones rápidas, índice UV,
+     viento, humedad, intensidad de la lluvia y un fondo que cambia según la
+     hora del día y el clima.
 
 Datos: Open-Meteo.com (licencia CC BY 4.0). Uso gratuito no comercial.
 No necesita instalar nada extra, solo Python.
@@ -147,7 +148,7 @@ def pedir_pronostico(codigo_modelo, nivel=0):
         diario += ["wind_speed_10m_max", "wind_gusts_10m_max"]
         por_hora += ["wind_speed_10m", "wind_gusts_10m", "wind_direction_10m"]
     if n["nubes"]:
-        por_hora += ["cloud_cover"]
+        por_hora += ["cloud_cover", "relative_humidity_2m"]
     if n["uv"] and codigo_modelo in MODELOS_CON_UV:
         diario += ["uv_index_max"]
         por_hora += ["uv_index"]
@@ -261,7 +262,7 @@ CLAVES_DIARIAS = {
 CLAVES_HORARIAS = {
     "t": "temperature_2m", "ll": "precipitation", "s": "apparent_temperature",
     "uv": "uv_index", "v": "wind_speed_10m", "r": "wind_gusts_10m",
-    "d": "wind_direction_10m", "n": "cloud_cover",
+    "d": "wind_direction_10m", "n": "cloud_cover", "hu": "relative_humidity_2m",
 }
 
 
@@ -313,7 +314,7 @@ def calcular_promedios(diarios):
     return dias, usados
 
 
-def calcular_horas(horarios, usados, fecha_texto, cantidad=96):
+def calcular_horas(horarios, usados, fecha_texto, cantidad=DIAS_PRONOSTICO * 24):
     """
     Promedio hora por hora durante 'cantidad' horas seguidas, empezando a las
     00:00 de 'fecha_texto' (formato 'AAAA-MM-DD').
@@ -344,6 +345,9 @@ def calcular_horas(horarios, usados, fecha_texto, cantidad=96):
             continue
         lluvias = v["ll"]
         con_lluvia = sum(1 for x in lluvias if x >= UMBRAL_LLUVIA_HORA_MM)
+        # Intensidad: cuánto llueve según los modelos que SÍ prevén lluvia esa hora
+        # (si se promediara con los que prevén 0, la intensidad quedaría subestimada)
+        lluvia_prevista = [x for x in lluvias if x >= UMBRAL_LLUVIA_HORA_MM]
         horas.append({
             "fecha": momento.strftime("%Y-%m-%d"),
             "hora": momento.hour,
@@ -356,6 +360,8 @@ def calcular_horas(horarios, usados, fecha_texto, cantidad=96):
             "rafaga": promedio_o_none(v["r"]),
             "dir": direccion_media(v["d"]),
             "nubes": promedio_o_none(v["n"]),
+            "humedad": promedio_o_none(v["hu"]),
+            "intensidad": mean(lluvia_prevista) if lluvia_prevista else 0.0,
         })
     return horas
 
@@ -378,7 +384,8 @@ def horas_json(horas):
               "s": _redondeado(h["sens"], 1), "p": h["prob"], "mm": round(h["lluvia_mm"], 2),
               "u": _redondeado(h["uv"], 1), "v": _redondeado(h["viento"]),
               "r": _redondeado(h["rafaga"]), "d": _redondeado(h["dir"]),
-              "n": _redondeado(h["nubes"])} for h in horas]
+              "n": _redondeado(h["nubes"]), "hu": _redondeado(h["humedad"]),
+              "mi": round(h["intensidad"], 1)} for h in horas]
     return json.dumps(filas, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -548,6 +555,9 @@ def tarjeta_hoy_html(d, sol_hoy):
         sens = (f'<p class="sens">Sensación térmica: máx {num(d["sens_max"])}° · '
                 f'mín {num(d["sens_min"])}°</p>')
 
+    amplitud = (f'<p class="sens">Amplitud térmica: '
+                f'{round(d["tmax"]) - round(d["tmin"])}°</p>')
+
     sol = ""
     if sol_hoy:
         sol = (f'<p class="sens">🌅 Amanecer {sol_hoy["amanecer"]} · '
@@ -562,6 +572,7 @@ def tarjeta_hoy_html(d, sol_hoy):
       <p class="temps"><span class="max">{num(d["tmax"])}°</span>
          <span class="min">mín {num(d["tmin"])}°</span></p>
       {sens}
+      {amplitud}
       {sol}
       {linea_uv_viento(d)}
       <p class="rango">Máxima entre {num(tmax_min)}° y {num(tmax_max)}° según el modelo</p>
@@ -634,6 +645,7 @@ def semana_html(dias, fecha_hoy, cantidad_modelos):
       </div>
       <p class="temps"><span class="max">{num(d["tmax"])}°</span>
          <span class="min">mín {num(d["tmin"])}°</span></p>
+      <p class="chico amplitud">Amplitud térmica: {round(d["tmax"]) - round(d["tmin"])}°</p>
       <div class="prob-fila"><span>Probabilidad de lluvia</span><strong>{d["prob"]}%</strong></div>
       <div class="barra"><i style="width:{d["prob"]}%"></i></div>
       <p class="chico detalle">{detalle}</p>
@@ -699,7 +711,7 @@ PLANTILLA = """<!DOCTYPE html>
   :root {
     --fondo: #f3f6fa; --tarjeta: #ffffff; --texto: #1b2733; --suave: #5b6b7a;
     --acento: #1f6feb; --aviso-fondo: #fff4d6; --aviso-texto: #6b4b00; --borde: #dde4ec;
-    --barra-fondo: #e3eaf2; --ahora: #e8f1ff; --menu-ancho: 280px;
+    --barra-fondo: #e3eaf2; --ahora: #e8f1ff; --menu-ancho: 280px; --acento-texto: #ffffff;
     /* Colores del cielo: el JavaScript los cambia según la hora y el clima */
     --cielo-a: #1757b5; --cielo-b: #7cc0fa; --texto-cielo: #ffffff;
     color-scheme: light dark;
@@ -708,7 +720,7 @@ PLANTILLA = """<!DOCTYPE html>
     :root {
       --fondo: #0f1620; --tarjeta: #18222e; --texto: #e8eef4; --suave: #9fb0c0;
       --acento: #6aa5ff; --aviso-fondo: #3a2f10; --aviso-texto: #ffd982; --borde: #2a3746;
-      --barra-fondo: #263445; --ahora: #1d3250;
+      --barra-fondo: #263445; --ahora: #1d3250; --acento-texto: #0b1b33;
     }
   }
   * { box-sizing: border-box; }
@@ -785,6 +797,16 @@ PLANTILLA = """<!DOCTYPE html>
   .w2 { background: #ffe066; }
   .w3 { background: #ffb347; }
   .w4 { background: #ff7b6b; }
+  .h0 { background: #ffd9a0; }
+  .h1 { background: #7bd88f; }
+  .h2 { background: #9ecbff; }
+  .h3 { background: #7aa8ff; }
+  .r0 { background: #bfe0ff; }
+  .r1 { background: #8fc2ff; }
+  .r2 { background: #6aa5ff; }
+  .r3 { background: #c792ea; }
+  .sube { background: #ffcfa8; }
+  .baja { background: #bcd8ff; }
 
   /* Recomendaciones y panel "Ahora" */
   .reco { list-style: none; margin: 10px 0 0; padding: 0; }
@@ -800,6 +822,25 @@ PLANTILLA = """<!DOCTYPE html>
   .ind-etq { color: var(--suave); font-size: .78rem; font-weight: 600; }
   .ind-valor { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
   .ind-valor small { font-size: .85rem; font-weight: 600; }
+
+  /* Amplitud térmica */
+  .sel-dias { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 4px; }
+  .dia-btn { flex: 0 0 auto; border: 1px solid var(--borde); background: var(--fondo); color: var(--texto);
+             border-radius: 999px; padding: 7px 14px; font-size: .9rem; cursor: pointer; white-space: nowrap; }
+  .dia-btn.activo { background: var(--acento); border-color: var(--acento); color: var(--acento-texto); font-weight: 700; }
+  .dia-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  .amp-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .tile { border: 1px solid var(--borde); border-radius: 12px; padding: 8px 6px; text-align: center; background: var(--fondo); }
+  .tile b { display: block; font-size: 1.5rem; line-height: 1.2; }
+  .tile small { display: block; color: var(--suave); font-size: .72rem; }
+  .tile.amp { background: var(--ahora); border-color: var(--acento); }
+  .grafico { color: var(--texto); }
+  .grafico svg { width: 100%; height: auto; display: block; }
+  .amp-lectura { min-height: 1.5em; margin: 6px 0 0; text-align: center; font-size: .95rem; font-weight: 600; }
+  .tramos { list-style: none; margin: 10px 0 12px; padding: 0; }
+  .tramos li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--borde); font-size: .92rem; }
+  .tramos .chip { min-width: 92px; font-size: .85rem; }
+  .amplitud { margin: 0 0 4px; }
 
   /* Hora por hora */
   .fila { display: grid; grid-template-columns: 3.2rem 2.6rem 2.6rem 1fr 2.6rem 3.6rem;
@@ -854,6 +895,7 @@ PLANTILLA = """<!DOCTYPE html>
   <p class="menu-titulo">San Francisco, Córdoba</p>
   <a href="#hoy" data-seccion="hoy">🌡️ Hoy</a>
   <a href="#semana" data-seccion="semana">📅 Semana</a>
+  <a href="#amplitud" data-seccion="amplitud">📈 Amplitud térmica</a>
   <a href="#sol" data-seccion="sol">🌅 Amanecer / atardecer</a>
 </nav>
 <main data-fecha="{{FECHA}}">
@@ -892,6 +934,18 @@ PLANTILLA = """<!DOCTYPE html>
           <span class="chip" id="viento-chip"></span>
           <span class="chico" id="viento-detalle"></span>
         </div>
+        <div class="ind">
+          <span class="ind-etq">Humedad</span>
+          <span class="ind-valor" id="hum-valor"></span>
+          <span class="chip" id="hum-chip"></span>
+          <span class="chico" id="hum-detalle"></span>
+        </div>
+        <div class="ind">
+          <span class="ind-etq">Lluvia</span>
+          <span class="ind-valor" id="lluvia-valor"></span>
+          <span class="chip" id="lluvia-chip"></span>
+          <span class="chico" id="lluvia-detalle"></span>
+        </div>
       </div>
     </section>
     {{HOY}}
@@ -900,6 +954,21 @@ PLANTILLA = """<!DOCTYPE html>
   <div id="vista-semana" class="vista">
     <h2 class="titulo-vista">Los próximos 7 días</h2>
     {{SEMANA}}
+  </div>
+
+  <div id="vista-amplitud" class="vista">
+    <section class="tarjeta" id="amplitud">
+      <h2>Amplitud térmica</h2>
+      <p class="fecha" id="amp-sub"></p>
+      <div class="sel-dias" id="amp-dias" role="group" aria-label="Elegí el día"></div>
+      <div class="amp-tiles" id="amp-tiles"></div>
+      <div class="grafico" id="amp-grafico"></div>
+      <p class="amp-lectura" id="amp-lectura" aria-live="polite"></p>
+      <ul class="tramos" id="amp-tramos"></ul>
+      <p class="chico">La amplitud térmica es la diferencia entre la temperatura máxima y la mínima
+         del día. Se calcula con los valores hora por hora, promediando los modelos. Las franjas
+         grisadas del gráfico son de noche. Los días más lejanos son menos confiables.</p>
+    </section>
   </div>
 
   <div id="vista-sol" class="vista">
@@ -927,6 +996,12 @@ PLANTILLA = """<!DOCTYPE html>
        Las categorías siguen la escala de Beaufort: calmo (menos de 12 km/h), brisa suave
        (12-28), brisa fresca (29-38), viento fuerte (39-61) y viento muy fuerte (62 o más).
        Las ráfagas son picos más cortos que el viento medio.</p>
+    <p><strong>Humedad:</strong> humedad relativa del aire a 2 metros, promedio de los modelos.
+       Las categorías son orientativas: seco (menos de 30%), confortable (30-59%),
+       húmedo (60-79%) y muy húmedo (80% o más).</p>
+    <p><strong>Intensidad de la lluvia:</strong> se calcula con los modelos que prevén lluvia en
+       esa hora y usa la clasificación habitual de la meteorología: débil (menos de 2,5 mm por hora),
+       moderada (2,5 a 7,6), fuerte (7,6 a 50) y torrencial (más de 50).</p>
     <p><strong>Recomendaciones:</strong> son sugerencias generales y automáticas según el
        pronóstico de las próximas 24 horas. No reemplazan las alertas oficiales.</p>
     <p><strong>Fondo:</strong> cambia según la hora del día (amanecer y atardecer reales de
@@ -947,8 +1022,8 @@ PLANTILLA = """<!DOCTYPE html>
   // ---------------------------------------------------------------------------
   // Menú lateral y secciones (Hoy, Semana, Amanecer / atardecer)
   // ---------------------------------------------------------------------------
-  var vistas = ['hoy', 'semana', 'sol'];
-  var nombres = { hoy: 'Hoy', semana: 'Semana', sol: 'Amanecer / atardecer' };
+  var vistas = ['hoy', 'semana', 'amplitud', 'sol'];
+  var nombres = { hoy: 'Hoy', semana: 'Semana', amplitud: 'Amplitud térmica', sol: 'Amanecer / atardecer' };
   var menu = document.getElementById('menu');
   var fondoMenu = document.getElementById('fondo-menu');
   var boton = document.getElementById('menu-btn');
@@ -1054,6 +1129,13 @@ PLANTILLA = """<!DOCTYPE html>
   function catViento(v) { v = Math.round(v); return v < 12 ? 0 : v < 29 ? 1 : v < 39 ? 2 : v < 62 ? 3 : 4; }
   var PUNTOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
   function punto(g) { return PUNTOS[Math.round(g / 45) % 8]; }
+  // Lluvia: clasificación habitual por mm de lluvia por hora
+  var LLUVIA_NOMBRES = ['Débil', 'Moderada', 'Fuerte', 'Torrencial'];
+  function catLluvia(mm) { return mm < 2.5 ? 0 : mm < 7.6 ? 1 : mm < 50 ? 2 : 3; }
+  // Humedad relativa: categorías orientativas
+  var HUMEDAD_NOMBRES = ['Seco', 'Confortable', 'Húmedo', 'Muy húmedo'];
+  function catHumedad(h) { h = Math.round(h); return h < 30 ? 0 : h < 60 ? 1 : h < 80 ? 2 : 3; }
+  function coma(x, dec) { return x.toFixed(dec).replace('.', ','); }
 
   function extremo(lista, valor, mayor) {   // {v, d} del máximo (o mínimo), ignorando datos vacíos
     var mejor = null;
@@ -1178,6 +1260,40 @@ PLANTILLA = """<!DOCTYPE html>
       if (fila.r !== null) detalle += (detalle ? ' · ' : '') + 'ráfagas de ' + Math.round(fila.r) + ' km/h';
       vDetalle.textContent = detalle;
     }
+
+    // Humedad
+    var hValor = document.getElementById('hum-valor'), hChip = document.getElementById('hum-chip');
+    var hDetalle = document.getElementById('hum-detalle');
+    if (fila.hu === null || fila.hu === undefined) {
+      hValor.textContent = '—'; hChip.hidden = true; hDetalle.textContent = 'Sin datos de humedad';
+    } else {
+      var ch = catHumedad(fila.hu);
+      hValor.innerHTML = Math.round(fila.hu) + ' <small>%</small>';
+      hChip.hidden = false; hChip.className = 'chip h' + ch; hChip.textContent = HUMEDAD_NOMBRES[ch];
+      var delDia = datos.filter(function (d) { return d.f === a.f && d.hu !== null && d.hu !== undefined; });
+      var hMin = extremo(delDia, function (d) { return d.hu; }, false);
+      var hMax = extremo(delDia, function (d) { return d.hu; }, true);
+      hDetalle.textContent = hMin ? 'Hoy entre ' + Math.round(hMin.v) + '% y ' + Math.round(hMax.v) + '%' : '';
+    }
+
+    // Lluvia: intensidad si está lloviendo (3 de cada 5 modelos o más) o si es posible (2 de 5)
+    var lValor = document.getElementById('lluvia-valor'), lChip = document.getElementById('lluvia-chip');
+    var lDetalle = document.getElementById('lluvia-detalle');
+    var lloviendo = fila.p >= 60, posible = !lloviendo && fila.p >= 40;
+    if (lloviendo || posible) {
+      var mmh = fila.mi || 0, cl = catLluvia(mmh);
+      lValor.innerHTML = mmh > 0 ? coma(mmh, 1) + ' <small>mm/h</small>' : (lloviendo ? 'Lluvia' : 'Posible');
+      lChip.hidden = false; lChip.className = 'chip r' + cl;
+      lChip.textContent = (lloviendo ? 'Lluvia ' : 'Posible lluvia ') + LLUVIA_NOMBRES[cl].toLowerCase();
+      lDetalle.textContent = fila.p + '% de los modelos la prevén ahora';
+    } else {
+      lValor.textContent = 'Sin lluvia'; lChip.hidden = true;
+      var proxima = null, vent = ventanaDe(a);
+      for (var q = 1; q < vent.length; q++) { if (vent[q].p >= 60) { proxima = vent[q]; break; } }
+      lDetalle.textContent = proxima
+        ? 'Próxima lluvia: ' + parte(proxima.f, proxima.h, a.f) + ' (' + dos(proxima.h) + ':00)'
+        : 'Sin lluvia prevista en las próximas 24 h';
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1196,17 +1312,19 @@ PLANTILLA = """<!DOCTYPE html>
       var partes = [];
       for (k = 0; k < lluvia.length && k < 2; k++) {
         var r = lluvia[k], r1 = ventana[r.i], r2 = ventana[r.j];
-        partes.push(r.i === 0 ? 'ahora (hasta las ' + hastaLas(r2) + ')'
-                              : parte(r1.f, r1.h, hoy) + ' (de ' + dos(r1.h) + ':00 a ' + hastaLas(r2) + ')');
+        var masFuerte = extremo(ventana.slice(r.i, r.j + 1), function (d) { return d.mi || 0; }, true);
+        var adj = masFuerte && masFuerte.v > 0 ? ' ' + LLUVIA_NOMBRES[catLluvia(masFuerte.v)].toLowerCase() : '';
+        partes.push('lluvia' + adj + ' ' + (r.i === 0 ? 'ahora (hasta las ' + hastaLas(r2) + ')'
+                              : parte(r1.f, r1.h, hoy) + ' (de ' + dos(r1.h) + ':00 a ' + hastaLas(r2) + ')'));
       }
-      msgs.push(['☔', 'Llevá paraguas: se espera lluvia ' + partes.join(', y otra vez ') + '.']);
+      msgs.push(['☔', 'Llevá paraguas: se espera ' + partes.join(', y otra vez ') + '.']);
     } else {
       var posible = null;
       for (k = 0; k < ventana.length; k++) { if (ventana[k].p >= 40) { posible = ventana[k]; break; } }
       if (posible) msgs.push(['🌦️', 'Hay chances de lluvia ' + parte(posible.f, posible.h, hoy) + ': por las dudas, llevá paraguas.']);
     }
-    var fuerte = extremo(ventana, function (d) { return d.mm; }, true);
-    if (fuerte && fuerte.v >= 4 && fuerte.d.p >= 40) {
+    var fuerte = extremo(ventana, function (d) { return d.mi ? d.mi : d.mm; }, true);
+    if (fuerte && fuerte.v >= 7.6 && fuerte.d.p >= 40) {
       msgs.push(['⚠️', 'Podría llover fuerte ' + parte(fuerte.d.f, fuerte.d.h, hoy) +
                  ' (unos ' + Math.round(fuerte.v) + ' mm en una hora). Manejá con cuidado y revisá las alertas del SMN.']);
     }
@@ -1316,6 +1434,215 @@ PLANTILLA = """<!DOCTYPE html>
   }
 
   // ---------------------------------------------------------------------------
+  // Amplitud térmica: cuánto sube y cuánto baja la temperatura a lo largo del día
+  // ---------------------------------------------------------------------------
+  var ampDia = null;
+  var ampInteractuando = false;
+  var COLOR_SUBE = '#e8590c', COLOR_BAJA = '#1c7ed6';
+
+  function filasDelDia(f) {
+    return datos.filter(function (d) { return d.f === f && d.t !== null; });
+  }
+  function diasConDatos(a) {
+    var dias = [];
+    for (var i = 0; i < datos.length; i++) {
+      var f = datos[i].f;
+      if (f >= a.f && dias.indexOf(f) < 0 && filasDelDia(f).length >= 12) dias.push(f);
+    }
+    return dias.slice(0, 7);
+  }
+  function pasoDeEscala(rango) {
+    var pasos = [1, 2, 5, 10];
+    for (var i = 0; i < pasos.length; i++) { if (rango / pasos[i] <= 6) return pasos[i]; }
+    return 10;
+  }
+  function etiquetaBoton(f, hoy) {
+    var n = nombreDia(f, hoy);
+    return (n === 'Hoy' || n === 'Mañana') ? n : n + ' ' + (+f.slice(8));
+  }
+  // Divide el día en tramos entre los puntos clave: inicio, mínima, máxima y final
+  function tramosDelDia(filas) {
+    var n = filas.length, iMin = 0, iMax = 0, i;
+    for (i = 1; i < n; i++) {
+      if (filas[i].t < filas[iMin].t) iMin = i;
+      if (filas[i].t > filas[iMax].t) iMax = i;
+    }
+    var claves = [0, Math.min(iMin, iMax), Math.max(iMin, iMax), n - 1], unicas = [];
+    for (i = 0; i < claves.length; i++) { if (unicas.indexOf(claves[i]) < 0) unicas.push(claves[i]); }
+    var tramos = [];
+    for (i = 0; i < unicas.length - 1; i++) {
+      tramos.push({ i: unicas[i], j: unicas[i + 1],
+                    delta: Math.round(filas[unicas[i + 1]].t) - Math.round(filas[unicas[i]].t) });
+    }
+    return { iMin: iMin, iMax: iMax, tramos: tramos };
+  }
+
+  function dibujarAmplitud(a) {
+    var cont = document.getElementById('amp-grafico');
+    if (!cont) return;
+    var botones = document.getElementById('amp-dias');
+    var tiles = document.getElementById('amp-tiles');
+    var lista = document.getElementById('amp-tramos');
+    var lectura = document.getElementById('amp-lectura');
+    var dias = diasConDatos(a), i, k;
+
+    if (!dias.length) {
+      botones.innerHTML = ''; tiles.innerHTML = ''; lista.innerHTML = ''; lectura.textContent = '';
+      document.getElementById('amp-sub').textContent = '';
+      cont.innerHTML = '<p class="chico">No hay datos de temperatura. Conectate a internet y volvé a abrir la app.</p>';
+      return;
+    }
+    if (dias.indexOf(ampDia) < 0) ampDia = dias[0];
+
+    var bh = '';
+    for (i = 0; i < dias.length; i++) {
+      bh += '<button type="button" class="dia-btn' + (dias[i] === ampDia ? ' activo' : '') + '" data-f="' + dias[i] +
+            '" aria-pressed="' + (dias[i] === ampDia) + '">' + etiquetaBoton(dias[i], a.f) + '</button>';
+    }
+    botones.innerHTML = bh;
+    document.getElementById('amp-sub').textContent = nombreDia(ampDia, a.f) + ' · ' + fechaLarga(ampDia);
+
+    var filas = filasDelDia(ampDia), n = filas.length;
+    var info = tramosDelDia(filas), tmin = filas[info.iMin], tmax = filas[info.iMax];
+    var rMin = Math.round(tmin.t), rMax = Math.round(tmax.t), amplitud = rMax - rMin;
+
+    tiles.innerHTML =
+      '<div class="tile"><small>Mínima</small><b>' + rMin + '°</b><small>a las ' + dos(tmin.h) + ':00</small></div>' +
+      '<div class="tile"><small>Máxima</small><b>' + rMax + '°</b><small>a las ' + dos(tmax.h) + ':00</small></div>' +
+      '<div class="tile amp"><small>Amplitud</small><b>' + amplitud + '°</b><small>entre máx. y mín.</small></div>';
+
+    // Escala del gráfico
+    var W = 360, H = 232, ml = 34, mr = 14, mt = 28, mb = 28, pw = W - ml - mr, ph = H - mt - mb;
+    var paso = pasoDeEscala(tmax.t - tmin.t + 2);
+    var lo = Math.floor((tmin.t - 1) / paso) * paso, hi = Math.ceil((tmax.t + 1) / paso) * paso;
+    function X(hf) { return ml + (hf / 23) * pw; }
+    function Y(t) { return mt + (1 - (t - lo) / (hi - lo)) * ph; }
+    function r1(x) { return Math.round(x * 10) / 10; }
+    function ancla(x) { return x < ml + 64 ? 'start' : (x > ml + pw - 64 ? 'end' : 'middle'); }
+    var halo = ' stroke="var(--tarjeta)" stroke-width="3" paint-order="stroke"';
+
+    var s = '<svg id="amp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de la temperatura hora por hora. ' +
+            'Mínima ' + rMin + ' grados a las ' + dos(tmin.h) + ', máxima ' + rMax + ' grados a las ' + dos(tmax.h) +
+            ', amplitud de ' + amplitud + ' grados.">';
+
+    // Franjas de noche
+    var so = solDe(ampDia);
+    if (so) {
+      var xa = X(Math.min(23, so.a / 60)), xt = X(Math.min(23, so.t / 60));
+      s += '<rect x="' + ml + '" y="' + mt + '" width="' + r1(xa - ml) + '" height="' + ph + '" fill="currentColor" opacity=".08"/>';
+      s += '<rect x="' + r1(xt) + '" y="' + mt + '" width="' + r1(ml + pw - xt) + '" height="' + ph + '" fill="currentColor" opacity=".08"/>';
+    }
+    // Cuadrícula y ejes
+    for (var v = lo; v <= hi; v += paso) {
+      s += '<line x1="' + ml + '" y1="' + r1(Y(v)) + '" x2="' + (ml + pw) + '" y2="' + r1(Y(v)) + '" stroke="var(--borde)" stroke-width="1"/>';
+      s += '<text x="' + (ml - 6) + '" y="' + r1(Y(v) + 3.5) + '" text-anchor="end" font-size="10" fill="var(--suave)">' + v + '°</text>';
+    }
+    for (var hh = 0; hh <= 21; hh += 3) {
+      s += '<text x="' + r1(X(hh)) + '" y="' + (H - 9) + '" text-anchor="middle" font-size="10" fill="var(--suave)">' + dos(hh) + ':00</text>';
+    }
+    // Líneas de la mínima y la máxima
+    s += '<line x1="' + ml + '" y1="' + r1(Y(tmax.t)) + '" x2="' + (ml + pw) + '" y2="' + r1(Y(tmax.t)) + '" stroke="' + COLOR_SUBE + '" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>';
+    s += '<line x1="' + ml + '" y1="' + r1(Y(tmin.t)) + '" x2="' + (ml + pw) + '" y2="' + r1(Y(tmin.t)) + '" stroke="' + COLOR_BAJA + '" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>';
+
+    // La curva: cada tramo en un color según si sube (naranja) o baja (azul)
+    var tr, pts, color, m, mx, my, sube;
+    for (k = 0; k < info.tramos.length; k++) {
+      tr = info.tramos[k]; pts = [];
+      for (i = tr.i; i <= tr.j; i++) pts.push(r1(X(filas[i].h)) + ',' + r1(Y(filas[i].t)));
+      color = tr.delta > 0 ? COLOR_SUBE : (tr.delta < 0 ? COLOR_BAJA : '#8a99a8');
+      s += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + color + '" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    }
+    // Cuánto sube o baja cada tramo, escrito sobre el gráfico (los cambios menores a 3° quedan solo en la lista)
+    for (k = 0; k < info.tramos.length; k++) {
+      tr = info.tramos[k];
+      if (Math.abs(tr.delta) < 3) continue;
+      m = Math.round((tr.i + tr.j) / 2); mx = X(filas[m].h); my = Y(filas[m].t); sube = tr.delta > 0;
+      s += '<text x="' + r1(mx + (sube ? -8 : 8)) + '" y="' + r1(my - 3) + '" text-anchor="' + (sube ? 'end' : 'start') +
+           '" font-size="12" font-weight="700" fill="' + (sube ? COLOR_SUBE : COLOR_BAJA) + '"' + halo + '>' +
+           (sube ? '▲ ' : '▼ ') + Math.abs(tr.delta) + '°</text>';
+    }
+    // Mínima y máxima del día
+    var xM = X(tmax.h), xm = X(tmin.h);
+    s += '<circle cx="' + r1(xM) + '" cy="' + r1(Y(tmax.t)) + '" r="5" fill="' + COLOR_SUBE + '" stroke="var(--tarjeta)" stroke-width="2"/>';
+    s += '<text x="' + r1(xM) + '" y="' + r1(Y(tmax.t) - 10) + '" text-anchor="' + ancla(xM) + '" font-size="11" font-weight="700" fill="var(--texto)"' + halo + '>máx ' + rMax + '° · ' + dos(tmax.h) + ':00</text>';
+    s += '<circle cx="' + r1(xm) + '" cy="' + r1(Y(tmin.t)) + '" r="5" fill="' + COLOR_BAJA + '" stroke="var(--tarjeta)" stroke-width="2"/>';
+    s += '<text x="' + r1(xm) + '" y="' + r1(Y(tmin.t) + 18) + '" text-anchor="' + ancla(xm) + '" font-size="11" font-weight="700" fill="var(--texto)"' + halo + '>mín ' + rMin + '° · ' + dos(tmin.h) + ':00</text>';
+
+    // Marca de "ahora" (solo en el día de hoy)
+    if (ampDia === a.f) {
+      var hf = a.h + a.m / 60, tAhora = null, f0 = null, f1 = null;
+      for (i = 0; i < n; i++) { if (filas[i].h === a.h) f0 = filas[i]; if (filas[i].h === a.h + 1) f1 = filas[i]; }
+      if (f0) tAhora = f1 ? f0.t + (f1.t - f0.t) * a.m / 60 : f0.t;
+      if (tAhora !== null) {
+        var xn = X(hf);
+        s += '<line x1="' + r1(xn) + '" y1="' + mt + '" x2="' + r1(xn) + '" y2="' + (mt + ph) + '" stroke="var(--acento)" stroke-width="1.5" stroke-dasharray="3 3"/>';
+        s += '<circle cx="' + r1(xn) + '" cy="' + r1(Y(tAhora)) + '" r="4.5" fill="var(--acento)" stroke="var(--tarjeta)" stroke-width="2"/>';
+        s += '<text x="' + r1(xn) + '" y="' + (mt - 8) + '" text-anchor="' + ancla(xn) + '" font-size="10.5" font-weight="700" fill="var(--acento)"' + halo + '>ahora ' + Math.round(tAhora) + '°</text>';
+      }
+    }
+    // Zona táctil: al tocar o deslizar se ve la hora elegida
+    s += '<line id="amp-cruz" x1="0" y1="' + mt + '" x2="0" y2="' + (mt + ph) + '" stroke="var(--texto)" stroke-width="1" opacity=".5" visibility="hidden"/>';
+    s += '<circle id="amp-punto" r="4.5" fill="var(--tarjeta)" stroke="var(--texto)" stroke-width="2" visibility="hidden"/>';
+    s += '<rect id="amp-zona" x="' + ml + '" y="' + mt + '" width="' + pw + '" height="' + ph + '" fill="transparent" style="touch-action: pan-y; cursor: crosshair"/>';
+    s += '</svg>';
+    cont.innerHTML = s;
+    lectura.textContent = 'Tocá o deslizá el dedo por el gráfico para ver cada hora.';
+
+    // Tramos en palabras
+    var li = '';
+    for (k = 0; k < info.tramos.length; k++) {
+      tr = info.tramos[k];
+      if (Math.abs(tr.delta) < 1) continue;
+      sube = tr.delta > 0;
+      li += '<li><span class="chip ' + (sube ? 'sube' : 'baja') + '">' + (sube ? '▲ Sube ' : '▼ Baja ') + Math.abs(tr.delta) + '°</span>' +
+            '<span>de ' + dos(filas[tr.i].h) + ':00 (' + Math.round(filas[tr.i].t) + '°) a ' +
+            dos(filas[tr.j].h) + ':00 (' + Math.round(filas[tr.j].t) + '°)</span></li>';
+    }
+    lista.innerHTML = li || '<li><span>La temperatura se mantiene estable durante el día.</span></li>';
+
+    // Interacción con el gráfico
+    var svg = document.getElementById('amp-svg'), zona = document.getElementById('amp-zona');
+    var cruz = document.getElementById('amp-cruz'), punto = document.getElementById('amp-punto');
+    function elegir(e) {
+      var caja = svg.getBoundingClientRect();
+      if (!caja.width) return;
+      var hora = Math.round(((e.clientX - caja.left) / caja.width * W - ml) / pw * 23);
+      hora = Math.max(0, Math.min(23, hora));
+      var fila = null;
+      for (var q = 0; q < n; q++) { if (filas[q].h === hora) { fila = filas[q]; break; } }
+      if (!fila) return;
+      var x = r1(X(hora));
+      cruz.setAttribute('x1', x); cruz.setAttribute('x2', x); cruz.setAttribute('visibility', 'visible');
+      punto.setAttribute('cx', x); punto.setAttribute('cy', r1(Y(fila.t))); punto.setAttribute('visibility', 'visible');
+      var txt = dos(hora) + ':00 · ' + Math.round(fila.t) + '°';
+      if (fila.s !== null) txt += ' · sensación ' + Math.round(fila.s) + '°';
+      if (fila.hu !== null && fila.hu !== undefined) txt += ' · humedad ' + Math.round(fila.hu) + '%';
+      lectura.textContent = txt;
+    }
+    function soltar(e) {
+      ampInteractuando = false;
+      if (e.type === 'pointerleave' && e.pointerType === 'mouse') {
+        cruz.setAttribute('visibility', 'hidden'); punto.setAttribute('visibility', 'hidden');
+      }
+    }
+    zona.addEventListener('pointerdown', function (e) { ampInteractuando = true; elegir(e); });
+    zona.addEventListener('pointermove', elegir);
+    zona.addEventListener('pointerup', soltar);
+    zona.addEventListener('pointercancel', soltar);
+    zona.addEventListener('pointerleave', soltar);
+  }
+
+  document.getElementById('amp-dias').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.dia-btn') : null;
+    if (!b) return;
+    ampDia = b.getAttribute('data-f');
+    dibujarAmplitud(ahoraArgentina());
+  });
+  window.addEventListener('hashchange', function () {
+    if (location.hash === '#amplitud') dibujarAmplitud(ahoraArgentina());   // al entrar, se actualiza la marca de "ahora"
+  });
+
+  // ---------------------------------------------------------------------------
   // Actualización: el fondo y la hora cada minuto; el resto cuando cambia la hora
   // ---------------------------------------------------------------------------
   var ultimaClave = '';
@@ -1327,11 +1654,15 @@ PLANTILLA = """<!DOCTYPE html>
     document.getElementById('ahora-sub').textContent = 'Hora actual: ' + dos(a.h) + ':' + dos(a.m);
 
     var clave = a.f + 'T' + a.h;
-    if (clave === ultimaClave) return;   // la hora no cambió: no hay nada más que redibujar
+    if (clave === ultimaClave) {         // la hora no cambió: solo se mueve la marca de "ahora" del gráfico
+      if (location.hash === '#amplitud' && !ampInteractuando) dibujarAmplitud(a);
+      return;
+    }
     ultimaClave = clave;
     dibujarTabla(a);
     panelAhora(a, fila);
     recomendaciones(a, fila);
+    if (!ampInteractuando) dibujarAmplitud(a);
   }
   actualizar();
   setInterval(actualizar, 60000);
